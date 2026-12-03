@@ -1,0 +1,226 @@
+openapi: 3.0.3
+info:
+  title: RouteSphere Logistics API
+  version: 1.0.0
+  description: >
+    REST API for RouteSphere Fleet, Shipment, Dispatch & Real-Time Delivery Tracking Platform.
+    Served via Express (/api/v1/*) and Python FastAPI (/api/py/* on Vercel or :8000 in Docker).
+servers:
+  - url: /api/v1
+    description: Core Express API (local or Vercel serverless)
+paths:
+  /health:
+    get:
+      summary: Service liveness check
+      responses:
+        '200':
+          description: Service is running
+  /ready:
+    get:
+      summary: Database readiness check
+      responses:
+        '200':
+          description: Database connection verified
+  /auth/login:
+    post:
+      summary: Sign in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Access and refresh tokens issued
+        '401':
+          description: Invalid credentials
+  /auth/refresh:
+    post:
+      summary: Rotate refresh token and issue new access token
+      responses:
+        '200':
+          description: Token pair rotated
+        '401':
+          description: Token revoked or expired
+  /auth/logout:
+    post:
+      summary: Revoke refresh token and clear session cookies
+      responses:
+        '200':
+          description: Signed out
+  /shipments:
+    get:
+      summary: List shipments (role-scoped and paginated)
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 25 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          description: Paginated shipments list
+    post:
+      summary: Create a new shipment order
+      responses:
+        '201':
+          description: Shipment created with carrier label
+        '429':
+          description: Geocoding sandbox rate-limited
+  /shipments/track/{trackingCode}:
+    get:
+      summary: Public/customer tracking lookup without raw GPS breadcrumbs
+      parameters:
+        - name: trackingCode
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Safe tracking timeline and delivery proof
+  /shipments/{id}/status:
+    post:
+      summary: Advance shipment status via explicit state machine
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Status updated and transition logged
+        '422':
+          description: Invalid state transition
+  /shipments/{id}/pod:
+    post:
+      summary: Capture Proof of Delivery and complete shipment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Delivery proof recorded
+  /dispatch/assignments:
+    post:
+      summary: Concurrency-safe driver & vehicle assignment
+      responses:
+        '201':
+          description: Shipment assigned
+        '409':
+          description: Concurrent double-assignment or version conflict
+        '422':
+          description: Vehicle in maintenance or capacity exceeded
+  /dispatch/routes/optimize:
+    post:
+      summary: Calculate optimal stop sequence via Python FastAPI optimizer
+      responses:
+        '200':
+          description: Sequenced stops, distance, duration, and window feasibility
+        '422':
+          description: Vehicle capacity exceeded
+  /dispatch/routes:
+    get:
+      summary: List route plans and stops
+      responses:
+        '200':
+          description: Route plans
+    post:
+      summary: Persist and dispatch an optimized route plan
+      responses:
+        '201':
+          description: Route plan created
+  /tracking/events:
+    post:
+      summary: Ingest GPS event with deduplication, plausibility checks, and out-of-order protection
+      responses:
+        '201':
+          description: Event stored and ETA updated
+        '200':
+          description: Duplicate event idempotently ignored
+        '422':
+          description: Impossible coordinate or teleportation jump
+  /tracking/shipments/{id}/history:
+    get:
+      summary: View chronological GPS event history (blocked for customer role)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: GPS history and trustworthy latest position
+        '403':
+          description: Location history restricted
+  /tracking/shipments/{id}/eta:
+    get:
+      summary: Compute live ETA and delay status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: ETA response
+  /webhooks/gps-provider:
+    post:
+      summary: HMAC-SHA256 verified external telematics webhook
+      responses:
+        '202':
+          description: Webhook GPS event accepted
+        '401':
+          description: Invalid or expired HMAC signature
+  /fleet/vehicles:
+    get:
+      summary: List fleet vehicles
+      responses:
+        '200':
+          description: Fleet vehicles
+    post:
+      summary: Register a vehicle (fleet_admin)
+      responses:
+        '201':
+          description: Vehicle registered
+  /fleet/maintenance:
+    get:
+      summary: List vehicle maintenance records
+      responses:
+        '200':
+          description: Maintenance records
+    post:
+      summary: Create maintenance ticket and optionally move vehicle into maintenance
+      responses:
+        '201':
+          description: Maintenance created
+  /analytics/fleet:
+    get:
+      summary: Aggregated fleet KPIs and 7-day trend
+      responses:
+        '200':
+          description: Fleet analytics
+  /analytics/jobs/{id}/retry:
+    post:
+      summary: Replay failed or dead-lettered outbox job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Job replayed

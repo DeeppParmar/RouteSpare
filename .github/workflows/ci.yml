@@ -1,0 +1,66 @@
+name: RouteSphere CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r py/requirements.txt
+      - working-directory: py
+        run: |
+          pytest -v
+          python benchmark.py
+
+  backend-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: backend
+        run: |
+          npm ci
+          npm run typecheck
+          NODE_ENV=test npm test
+          node dist/scripts/capstone.js
+          node dist/scripts/incident-sim.js
+
+  web-ui:
+    runs-on: ubuntu-latest
+    needs: backend-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: backend
+        run: npm ci && npm run build
+      - working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+  secret-and-migration-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject committed .env or private keys
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|secrets/.*\.pem'; then
+            echo "Secret file committed"
+            exit 1
+          fi
+      - name: Verify Docker Compose syntax
+        run: docker compose -f docker-compose.yml config -q

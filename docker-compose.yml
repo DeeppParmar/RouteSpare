@@ -1,0 +1,93 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: routesphere
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-routesphere_local_dev}
+      POSTGRES_DB: routesphere
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U routesphere"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  py-service:
+    build:
+      context: .
+      dockerfile: py/Dockerfile
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgresql://routesphere:${POSTGRES_PASSWORD:-routesphere_local_dev}@postgres:5432/routesphere
+      REDIS_URL: redis://redis:6379
+      PY_SERVICE_URL: http://py-service:8000
+      JWT_SECRET: ${JWT_SECRET:-routesphere-dev-jwt-secret-change-in-prod-32c}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-routesphere-dev-refresh-secret-change-in-prod}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-routesphere-dev-webhook-secret-32c}
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      py-service:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["node", "dist/worker.js"]
+    environment:
+      DATABASE_URL: postgresql://routesphere:${POSTGRES_PASSWORD:-routesphere_local_dev}@postgres:5432/routesphere
+      REDIS_URL: redis://redis:6379
+      PY_SERVICE_URL: http://py-service:8000
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    environment:
+      BACKEND_URL: http://api:4000
+      PY_SERVICE_URL: http://py-service:8000
+      DATABASE_URL: postgresql://routesphere:${POSTGRES_PASSWORD:-routesphere_local_dev}@postgres:5432/routesphere
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:

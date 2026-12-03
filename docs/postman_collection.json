@@ -1,0 +1,78 @@
+{
+  "info": {
+    "name": "RouteSphere API Collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "End-to-end API requests for RouteSphere logistics workflows."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth Login (Dispatcher)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"dispatcher@routesphere.local\",\n  \"password\": \"DemoPass123!\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Public Track Lookup",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/shipments/track/RS-1001"
+      }
+    },
+    {
+      "name": "List Shipments",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/shipments?limit=25"
+      }
+    },
+    {
+      "name": "Optimize Route (FastAPI)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/dispatch/routes/optimize",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"originWarehouseId\": \"22222222-2222-4222-8222-222222222201\",\n  \"vehicleId\": \"33333333-3333-4333-8333-333333333302\",\n  \"shipmentIds\": [\"55555555-5555-4555-8555-555555555502\"]\n}"
+        }
+      }
+    },
+    {
+      "name": "Ingest GPS Event",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/tracking/events",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"shipmentId\": \"55555555-5555-4555-8555-555555555501\",\n  \"eventId\": \"postman-ev-1\",\n  \"lat\": 42.012,\n  \"lng\": -87.674,\n  \"speedKmh\": 50,\n  \"recordedAt\": \"2026-12-03T15:30:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Fleet Analytics",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/analytics/fleet"
+      }
+    }
+  ]
+}

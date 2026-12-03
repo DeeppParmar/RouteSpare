@@ -1,0 +1,20 @@
+{
+  email ops@routesphere.example.com
+}
+
+${APP_DOMAIN:-localhost} {
+  encode gzip
+
+  handle /api/py/* {
+    uri strip_prefix /api/py
+    reverse_proxy py-service:8000
+  }
+
+  handle /api/* {
+    reverse_proxy api:4000
+  }
+
+  handle {
+    reverse_proxy web:3000
+  }
+}

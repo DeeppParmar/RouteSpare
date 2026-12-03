@@ -1,0 +1,18 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.5, pytest-8.3.4, pluggy-1.6.0 -- C:\Program Files\Python313\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Abhi\Downloads\New folder\routesphere\py
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.12.1, langsmith-0.14.17, asyncio-1.4.0, cov-6.0.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 6 items
+
+tests/test_py_service.py::test_health_and_ready PASSED                   [ 16%]
+tests/test_py_service.py::test_route_optimize_happy_path PASSED          [ 33%]
+tests/test_py_service.py::test_route_optimize_capacity_overflow_rejected PASSED [ 50%]
+tests/test_py_service.py::test_gps_impossible_coordinates_and_teleportation PASSED [ 66%]
+tests/test_py_service.py::test_out_of_order_and_duplicate_gps_projection PASSED [ 83%]
+tests/test_py_service.py::test_eta_and_fleet_analytics PASSED            [100%]
+
+============================== 6 passed in 0.50s ==============================

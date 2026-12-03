@@ -1,0 +1,154 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, Route } from 'lucide-react';
+import { PrimaryButton } from '@/components/UiPrimitives';
+import { useAuth } from '@/lib/auth';
+import { ROLE_DESCRIPTIONS, ROLE_LABELS, type UserRole } from '@/lib/format';
+
+const DEMO_ACCOUNTS: Array<{ email: string; name: string; role: UserRole; defaultRoute: string }> = [
+  { email: 'dispatcher@routesphere.local', name: 'Maya Chen', role: 'dispatcher', defaultRoute: '/dashboard' },
+  { email: 'driver@routesphere.local', name: 'Marcus Vance', role: 'driver', defaultRoute: '/driver' },
+  { email: 'warehouse@routesphere.local', name: 'Devon Brooks', role: 'warehouse_operator', defaultRoute: '/warehouse' },
+  { email: 'customer@routesphere.local', name: 'Priya Nair', role: 'customer', defaultRoute: '/track' },
+  { email: 'admin@routesphere.local', name: 'Alex Rivera', role: 'fleet_admin', defaultRoute: '/fleet' },
+];
+
+export default function LoginPage() {
+  const { login } = useAuth();
+  const router = useRouter();
+  const [email, setEmail] = useState('dispatcher@routesphere.local');
+  const [password, setPassword] = useState('DemoPass123!');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleLogin = async (targetEmail: string, targetPassword: string, nextRoute = '/dashboard') => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await login(targetEmail, targetPassword);
+      router.push(nextRoute);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-paper px-4 py-8 md:px-10 md:py-12">
+      <header className="mx-auto flex max-w-[1120px] items-center justify-between pb-10">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-accent text-white">
+            <Route className="h-4 w-4" strokeWidth={1.75} />
+          </span>
+          <span className="text-[18px] font-semibold tracking-[-0.01em] text-ink">RouteSphere</span>
+        </div>
+        <Link
+          href="/track"
+          className="inline-flex items-center gap-1.5 rounded-[8px] border hairline bg-surface px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised"
+        >
+          Track a package
+          <ArrowRight className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.5} />
+        </Link>
+      </header>
+
+      <main className="mx-auto grid max-w-[1120px] gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
+        <section className="space-y-6">
+          <div>
+            <h1 className="text-[34px] font-medium leading-[1.12] tracking-[-0.02em] text-ink">
+              Clear dispatch and delivery tracking for every role on the floor
+            </h1>
+            <p className="mt-3 max-w-[52ch] text-[15px] leading-[1.6] text-ink-secondary">
+              Pick a role below to open its workspace immediately, or sign in with your account email. Every screen keeps only the actions that role needs.
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            <p className="text-[13px] font-medium text-ink-secondary">Quick demo access by role</p>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {DEMO_ACCOUNTS.map((acct) => (
+                <button
+                  key={acct.email}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleLogin(acct.email, 'DemoPass123!', acct.defaultRoute)}
+                  className="flex flex-col justify-between rounded-[12px] border hairline bg-surface p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-[border-color,background-color] duration-150 hover:border-accent/40 hover:bg-[#FCFBF8]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14px] font-medium text-ink">{ROLE_LABELS[acct.role]}</span>
+                      <span className="font-mono text-[11px] text-ink-muted">{acct.name}</span>
+                    </div>
+                    <p className="mt-1.5 text-[12px] leading-[1.45] text-ink-secondary">
+                      {ROLE_DESCRIPTIONS[acct.role]}
+                    </p>
+                  </div>
+                  <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-accent">
+                    Open {ROLE_LABELS[acct.role].toLowerCase()} view
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-[16px] border hairline bg-surface p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)] md:p-7">
+          <h2 className="text-[18px] font-medium text-ink">Sign in with email</h2>
+          <p className="mt-1 text-[13px] text-ink-secondary">
+            Demo password for all seeded roles is <code className="rounded bg-raised px-1.5 py-0.5 font-mono text-[12px]">DemoPass123!</code>
+          </p>
+
+          <form
+            className="mt-5 space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleLogin(email, password);
+            }}
+          >
+            <div>
+              <label htmlFor="login-email" className="block text-[13px] font-medium text-ink">
+                Work email
+              </label>
+              <input
+                id="login-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-[8px] border hairline bg-paper px-3 text-[14px] text-ink"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="login-password" className="block text-[13px] font-medium text-ink">
+                Password
+              </label>
+              <input
+                id="login-password"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-[8px] border hairline bg-paper px-3 text-[14px] text-ink"
+              />
+            </div>
+
+            {error && (
+              <p role="alert" className="rounded-[8px] border border-negative/25 bg-red-50 px-3 py-2 text-[13px] text-negative">
+                {error}
+              </p>
+            )}
+
+            <PrimaryButton type="submit" disabled={submitting} className="w-full h-10">
+              {submitting ? 'Signing in...' : 'Sign in'}
+            </PrimaryButton>
+          </form>
+        </section>
+      </main>
+    </div>
+  );
+}
