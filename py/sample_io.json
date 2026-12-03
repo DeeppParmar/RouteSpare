@@ -1,0 +1,44 @@
+{
+  "sample_route_request": {
+    "origin": { "lat": 41.8781, "lng": -87.6298 },
+    "vehicle_capacity_kg": 1800,
+    "vehicle_capacity_m3": 14,
+    "average_speed_kmh": 54,
+    "departure_time": "2026-12-03T08:00:00Z",
+    "stops": [
+      {
+        "shipment_id": "RS-1001",
+        "address": "420 N Clark St, Chicago, IL",
+        "lat": 41.8902,
+        "lng": -87.6313,
+        "weight_kg": 140,
+        "volume_m3": 1.2,
+        "service_min": 10,
+        "window_start": "2026-12-03T08:05:00Z",
+        "window_end": "2026-12-03T09:30:00Z"
+      },
+      {
+        "shipment_id": "RS-1002",
+        "address": "1600 Maple Ave, Evanston, IL",
+        "lat": 42.0468,
+        "lng": -87.6852,
+        "weight_kg": 210,
+        "volume_m3": 1.8,
+        "service_min": 12,
+        "window_start": "2026-12-03T08:30:00Z",
+        "window_end": "2026-12-03T11:00:00Z"
+      },
+      {
+        "shipment_id": "RS-1003",
+        "address": "120 W Jefferson Ave, Naperville, IL",
+        "lat": 41.7721,
+        "lng": -88.1489,
+        "weight_kg": 320,
+        "volume_m3": 2.4,
+        "service_min": 15,
+        "window_start": "2026-12-03T09:00:00Z",
+        "window_end": "2026-12-03T12:30:00Z"
+      }
+    ]
+  }
+}
