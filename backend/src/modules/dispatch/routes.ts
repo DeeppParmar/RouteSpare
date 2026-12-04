@@ -138,6 +138,137 @@ dispatchRouter.post('/assignments', requireAuth, requireRole('dispatcher', 'flee
   }
 });
 
+dispatchRouter.patch('/assignments/:shipmentId', requireAuth, requireRole('dispatcher', 'fleet_admin'), async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        driverId: z.string().uuid(),
+        vehicleId: z.string().uuid(),
+        expectedVersion: z.number().int().positive().optional(),
+      })
+      .parse(req.body);
+
+    const updated = await withTransaction(async (db) => {
+      const shipRes = await db.query<{
+        id: string;
+        tracking_code: string;
+        customer_id: string;
+        status: string;
+        weight_kg: string;
+        volume_m3: string;
+        version: number;
+      }>(`SELECT id, tracking_code, customer_id, status, weight_kg, volume_m3, version FROM shipments WHERE id = $1 FOR UPDATE`, [
+        req.params.shipmentId,
+      ]);
+      const ship = shipRes.rows[0];
+      if (!ship) throw new AppError(404, 'SHIPMENT_NOT_FOUND', 'Shipment not found.');
+      if (body.expectedVersion !== undefined && ship.version !== body.expectedVersion) {
+        throw new AppError(409, 'VERSION_CONFLICT', 'Shipment was modified by another dispatcher.');
+      }
+      if (!['pending_dispatch', 'at_warehouse', 'assigned', 'failed_delivery'].includes(ship.status)) {
+        throw new AppError(409, 'INVALID_DISPATCH_STATE', `Shipment in status "${ship.status}" cannot be reassigned.`);
+      }
+
+      const vehRes = await db.query<{
+        id: string;
+        label: string;
+        status: string;
+        capacity_kg: string;
+        capacity_m3: string;
+      }>(`SELECT id, label, status, capacity_kg, capacity_m3 FROM vehicles WHERE id = $1 FOR UPDATE`, [body.vehicleId]);
+      const veh = vehRes.rows[0];
+      if (!veh) throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Vehicle not found.');
+      if (veh.status === 'in_maintenance' || veh.status === 'retired') {
+        throw new AppError(422, 'VEHICLE_UNAVAILABLE', `Vehicle ${veh.label} is ${veh.status.replaceAll('_', ' ')}.`);
+      }
+      if (Number(ship.weight_kg) > Number(veh.capacity_kg) || Number(ship.volume_m3) > Number(veh.capacity_m3)) {
+        throw new AppError(422, 'CAPACITY_EXCEEDED', `Shipment exceeds ${veh.label} capacity limits.`);
+      }
+
+      const drvRes = await db.query<{ id: string; status: string }>(
+        `SELECT id, status FROM drivers WHERE id = $1 FOR UPDATE`,
+        [body.driverId]
+      );
+      const drv = drvRes.rows[0];
+      if (!drv) throw new AppError(404, 'DRIVER_NOT_FOUND', 'Driver not found.');
+      if (drv.status === 'suspended' || drv.status === 'off_duty') {
+        throw new AppError(422, 'DRIVER_UNAVAILABLE', `Driver is currently ${drv.status.replaceAll('_', ' ')}.`);
+      }
+
+      const prevAssign = await db.query<{ vehicle_id: string }>(
+        `SELECT vehicle_id FROM assignments WHERE shipment_id = $1 AND status = 'active'`,
+        [ship.id]
+      );
+      const prevVehicleId = prevAssign.rows[0]?.vehicle_id ?? null;
+
+      const ins = await db.query<Record<string, unknown>>(
+        `INSERT INTO assignments (shipment_id, driver_id, vehicle_id, assigned_by, status)
+         VALUES ($1, $2, $3, $4, 'active')
+         ON CONFLICT (shipment_id) WHERE status = 'active' DO UPDATE SET
+           driver_id = EXCLUDED.driver_id,
+           vehicle_id = EXCLUDED.vehicle_id,
+           assigned_by = EXCLUDED.assigned_by,
+           assigned_at = NOW()
+         RETURNING *`,
+        [ship.id, drv.id, veh.id, req.authUser!.sub]
+      );
+
+      const nextStatus = ['pending_dispatch', 'at_warehouse', 'failed_delivery'].includes(ship.status) ? 'assigned' : ship.status;
+      await db.query(
+        `UPDATE shipments SET status = $2, version = version + 1, updated_at = NOW() WHERE id = $1`,
+        [ship.id, nextStatus]
+      );
+      await db.query(
+        `INSERT INTO status_transitions (shipment_id, from_status, to_status, changed_by, actor_role, reason)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [ship.id, ship.status, nextStatus, req.authUser!.sub, req.authUser!.role, `Assigned to ${veh.label}`]
+      );
+      await db.query(`UPDATE vehicles SET status = 'on_route', updated_at = NOW() WHERE id = $1 AND status = 'available'`, [
+        veh.id,
+      ]);
+      if (prevVehicleId && prevVehicleId !== veh.id) {
+        const rem = await db.query<{ count: string }>(
+          `SELECT COUNT(*)::text AS count FROM assignments WHERE vehicle_id = $1 AND status = 'active'`,
+          [prevVehicleId]
+        );
+        if (Number(rem.rows[0]?.count ?? 0) === 0) {
+          await db.query(
+            `UPDATE vehicles SET status = 'available', updated_at = NOW() WHERE id = $1 AND status = 'on_route'`,
+            [prevVehicleId]
+          );
+        }
+      }
+      await db.query(`UPDATE drivers SET status = 'on_duty', assigned_vehicle_id = $2, updated_at = NOW() WHERE id = $1`, [
+        drv.id,
+        veh.id,
+      ]);
+
+      return { assignment: ins.rows[0], trackingCode: ship.tracking_code, customerId: ship.customer_id, vehicleLabel: veh.label };
+    });
+
+    await enqueueNotification({
+      shipmentId: String(req.params.shipmentId),
+      recipientUserId: updated.customerId,
+      channel: 'email',
+      eventType: 'SHIPMENT_ASSIGNED',
+      message: `Shipment ${updated.trackingCode} was assigned to ${updated.vehicleLabel}.`,
+      idempotencyKey: `reassigned-${req.params.shipmentId}-${Date.now()}`,
+    });
+
+    await recordAuditLog({
+      req,
+      action: 'DISPATCH_REASSIGNED',
+      resourceType: 'assignment',
+      resourceId: String(updated.assignment.id),
+      metadata: { shipmentId: req.params.shipmentId, driverId: body.driverId, vehicleId: body.vehicleId },
+    });
+
+    sendOk(req, res, updated.assignment);
+  } catch (err) {
+    next(err);
+  }
+});
+
 dispatchRouter.post('/routes/optimize', requireAuth, requireRole('dispatcher', 'fleet_admin'), async (req, res, next) => {
   try {
     const body = optimizeRequestSchema.parse(req.body);
@@ -246,6 +377,9 @@ dispatchRouter.post('/routes', requireAuth, requireRole('dispatcher', 'fleet_adm
     if (veh.status === 'in_maintenance' || veh.status === 'retired') {
       throw new AppError(422, 'VEHICLE_UNAVAILABLE', `Vehicle ${veh.label} is ${veh.status}.`);
     }
+    if (drv.status === 'suspended' || drv.status === 'off_duty') {
+      throw new AppError(422, 'DRIVER_UNAVAILABLE', `Driver is currently ${drv.status.replaceAll('_', ' ')}.`);
+    }
 
     let optimized: Awaited<ReturnType<typeof optimizeRouteViaService>>;
     try {
@@ -301,6 +435,13 @@ dispatchRouter.post('/routes', requireAuth, requireRole('dispatcher', 'fleet_adm
       );
       const rpId = String(rp.rows[0].id);
 
+      const prevAssignRows = await db.query<{ vehicle_id: string }>(
+        `SELECT DISTINCT vehicle_id FROM assignments WHERE shipment_id = ANY($1::uuid[]) AND status = 'active'`,
+        [body.shipmentIds]
+      );
+      const prevVehicleIds = prevAssignRows.rows.map((r) => r.vehicle_id).filter((v) => v !== body.vehicleId);
+      const statusById = new Map(shipRes.rows.map((s) => [s.id, s.status]));
+
       for (const st of optData.sequenced_stops) {
         await db.query(
           `INSERT INTO route_stops (route_plan_id, shipment_id, sequence_order, stop_type, address, lat, lng, eta_at, status)
@@ -310,16 +451,41 @@ dispatchRouter.post('/routes', requireAuth, requireRole('dispatcher', 'fleet_adm
         await db.query(
           `INSERT INTO assignments (shipment_id, driver_id, vehicle_id, route_plan_id, assigned_by, status)
            VALUES ($1, $2, $3, $4, $5, 'active')
-           ON CONFLICT (shipment_id) WHERE status = 'active' DO UPDATE SET route_plan_id = EXCLUDED.route_plan_id`,
+           ON CONFLICT (shipment_id) WHERE status = 'active' DO UPDATE SET
+             driver_id = EXCLUDED.driver_id,
+             vehicle_id = EXCLUDED.vehicle_id,
+             route_plan_id = EXCLUDED.route_plan_id,
+             assigned_by = EXCLUDED.assigned_by,
+             assigned_at = NOW()`,
           [st.shipment_id, body.driverId, body.vehicleId, rpId, req.authUser!.sub]
         );
+
+        const prevStatus = statusById.get(st.shipment_id) ?? 'pending_dispatch';
+        const nextStatus = ['pending_dispatch', 'at_warehouse', 'failed_delivery'].includes(prevStatus) ? 'assigned' : prevStatus;
         await db.query(
-          `UPDATE shipments SET status = CASE WHEN status = 'pending_dispatch' THEN 'assigned' ELSE status END, eta_at = $2, updated_at = NOW() WHERE id = $1`,
-          [st.shipment_id, st.eta_at]
+          `UPDATE shipments SET status = $2, eta_at = $3, version = version + 1, updated_at = NOW() WHERE id = $1`,
+          [st.shipment_id, nextStatus, st.eta_at]
+        );
+        await db.query(
+          `INSERT INTO status_transitions (shipment_id, from_status, to_status, changed_by, actor_role, reason)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [st.shipment_id, prevStatus, nextStatus, req.authUser!.sub, req.authUser!.role, `Dispatched on ${veh.label} (${body.name})`]
         );
       }
 
       await db.query(`UPDATE vehicles SET status = 'on_route', updated_at = NOW() WHERE id = $1`, [body.vehicleId]);
+      for (const oldVehId of prevVehicleIds) {
+        const rem = await db.query<{ count: string }>(
+          `SELECT COUNT(*)::text AS count FROM assignments WHERE vehicle_id = $1 AND status = 'active'`,
+          [oldVehId]
+        );
+        if (Number(rem.rows[0]?.count ?? 0) === 0) {
+          await db.query(
+            `UPDATE vehicles SET status = 'available', updated_at = NOW() WHERE id = $1 AND status = 'on_route'`,
+            [oldVehId]
+          );
+        }
+      }
       await db.query(`UPDATE drivers SET status = 'on_duty', assigned_vehicle_id = $2, updated_at = NOW() WHERE id = $1`, [
         body.driverId,
         body.vehicleId,

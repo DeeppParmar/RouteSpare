@@ -74,7 +74,7 @@ export default function DriverPage() {
     onSuccess: () => {
       setErrBanner(null);
       setFeedback('Location check-in saved and customer arrival time updated.');
-      void queryClient.invalidateQueries({ queryKey: ['driver-shipments'] });
+      void queryClient.invalidateQueries();
     },
     onError: (err) => setErrBanner((err as Error).message),
   });
@@ -88,7 +88,7 @@ export default function DriverPage() {
     onSuccess: () => {
       setErrBanner(null);
       setFeedback('Stop status updated.');
-      void queryClient.invalidateQueries({ queryKey: ['driver-shipments'] });
+      void queryClient.invalidateQueries();
     },
     onError: (err) => setErrBanner((err as Error).message),
   });
@@ -116,7 +116,7 @@ export default function DriverPage() {
       setRecipientName('');
       setSignatureData('');
       setPodNotes('');
-      void queryClient.invalidateQueries({ queryKey: ['driver-shipments'] });
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setConfirmPodOpen(false);
@@ -202,7 +202,7 @@ export default function DriverPage() {
                             Mark picked up
                           </SecondaryButton>
                         )}
-                        {(stop.status === 'picked_up' || stop.status === 'delayed') && (
+                        {(stop.status === 'picked_up' || stop.status === 'delayed' || stop.status === 'at_warehouse') && (
                           <SecondaryButton onClick={() => statusMutation.mutate({ id: stop.id, status: 'in_transit' })}>
                             On the road
                           </SecondaryButton>

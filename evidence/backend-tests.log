@@ -11,57 +11,63 @@ TAP version 13
     # Subtest: health and readiness endpoints return ok
     ok 1 - health and readiness endpoints return ok
       ---
-      duration_ms: 35.9354
+      duration_ms: 40.5822
       type: 'test'
       ...
     # Subtest: auth refresh rotates token and revokes reused old tokens
     ok 2 - auth refresh rotates token and revokes reused old tokens
       ---
-      duration_ms: 106.9701
+      duration_ms: 131.9885
       type: 'test'
       ...
     # Subtest: enforces customer location privacy and driver assignment isolation
     ok 3 - enforces customer location privacy and driver assignment isolation
       ---
-      duration_ms: 308.173
+      duration_ms: 287.7766
       type: 'test'
       ...
     # Subtest: prevents concurrent double-assignment of the same shipment and blocks vehicles in maintenance
     ok 4 - prevents concurrent double-assignment of the same shipment and blocks vehicles in maintenance
       ---
-      duration_ms: 103.8284
+      duration_ms: 89.6748
       type: 'test'
       ...
     # Subtest: rejects route capacity overflow and invalid status transitions cleanly
     ok 5 - rejects route capacity overflow and invalid status transitions cleanly
       ---
-      duration_ms: 81.6098
+      duration_ms: 76.7601
       type: 'test'
       ...
     # Subtest: handles duplicate, out-of-order, and impossible GPS events while preserving trustworthy latest position
     ok 6 - handles duplicate, out-of-order, and impossible GPS events while preserving trustworthy latest position
       ---
-      duration_ms: 187.856
+      duration_ms: 163.1605
       type: 'test'
       ...
     # Subtest: verifies HMAC webhooks and handles notification outages with dead-letter retry recovery
     ok 7 - verifies HMAC webhooks and handles notification outages with dead-letter retry recovery
       ---
-      duration_ms: 135.2374
+      duration_ms: 123.8018
       type: 'test'
       ...
-    1..7
+    # Subtest: persists route vehicle/driver selection and supports optimistic reassignment
+    ok 8 - persists route vehicle/driver selection and supports optimistic reassignment
+      ---
+      duration_ms: 170.8728
+      type: 'test'
+      ...
+    1..8
 ok 1 - RouteSphere API — Core, Security, Concurrency, and Tracking Invariants
   ---
-  duration_ms: 2240.3273
+  duration_ms: 2235.9524
   type: 'suite'
   ...
 1..1
-# tests 7
+# tests 8
 # suites 1
-# pass 7
+# pass 8
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 2984.8061
+# duration_ms 3211.9435

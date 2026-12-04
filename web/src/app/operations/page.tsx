@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { Check, RefreshCw } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { RoleGuard } from '@/components/RoleGuard';
@@ -17,6 +17,7 @@ export default function OperationsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const [pendingAction, setPendingAction] = useState<
     | { kind: 'retryJob'; id: string }
@@ -68,11 +69,12 @@ export default function OperationsPage() {
     onSuccess: () => {
       setPendingAction(null);
       setErrMsg(null);
-      void queryClient.invalidateQueries({ queryKey: ['ops-jobs'] });
-      void queryClient.invalidateQueries({ queryKey: ['ops-notifications'] });
+      setSuccessMsg('Alert retry queued and processed.');
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setPendingAction(null);
+      setSuccessMsg(null);
       setErrMsg((err as Error).message);
     },
   });
@@ -80,12 +82,15 @@ export default function OperationsPage() {
   const simMutation = useMutation({
     mutationFn: (payload: { notificationOutage?: boolean; mapsRateLimit?: boolean }) =>
       apiFetch('/api/v1/analytics/integrations/simulate', { method: 'POST', body: JSON.stringify(payload) }),
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       setPendingAction(null);
-      void queryClient.invalidateQueries({ queryKey: ['ops-integrations-health'] });
+      setErrMsg(null);
+      setSuccessMsg(vars.notificationOutage ? 'Alert outage simulation enabled.' : 'Normal alert delivery restored.');
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setPendingAction(null);
+      setSuccessMsg(null);
       setErrMsg((err as Error).message);
     },
   });
@@ -93,13 +98,15 @@ export default function OperationsPage() {
   const roleMutation = useMutation({
     mutationFn: ({ id, role }: { id: string; role: UserRole }) =>
       apiFetch(`/api/v1/auth/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       setPendingAction(null);
       setErrMsg(null);
-      void queryClient.invalidateQueries({ queryKey: ['ops-users'] });
+      setSuccessMsg(`Team member role updated to ${ROLE_LABELS[vars.role]}.`);
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setPendingAction(null);
+      setSuccessMsg(null);
       setErrMsg((err as Error).message);
     },
   });
@@ -135,6 +142,12 @@ export default function OperationsPage() {
       <RoleGuard allowedRoles={['fleet_admin', 'dispatcher']}>
         <div className="space-y-6">
           {errMsg && <ErrorBanner message={errMsg} />}
+          {successMsg && (
+            <div className="flex items-center gap-2 rounded-[10px] border border-positive/25 bg-green-50 px-4 py-3 text-[13px] text-positive">
+              <Check className="h-4 w-4" strokeWidth={1.75} />
+              {successMsg}
+            </div>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-2">
             <Card title="Customer notifications" subtitle="Messages sent for new orders, delays, and completed deliveries">

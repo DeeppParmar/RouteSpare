@@ -52,16 +52,26 @@ test.describe('RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & A
     await dismissGuideIfOpen(page);
     await expect(page.getByRole('heading', { name: /Route planner/i })).toBeVisible();
 
-    await page.locator('input[type="checkbox"]').first().check();
+    // Select Regional Semi 03 + Elena Ortiz and dispatch both unassigned RS-1002 and already-assigned RS-1003
+    await page.getByLabel('Truck or van').selectOption('33333333-3333-4333-8333-333333333303');
+    await page.getByLabel('Driver').selectOption('44444444-4444-4444-8444-444444444402');
+    await page.locator('label', { hasText: 'RS-1002' }).locator('input[type="checkbox"]').check();
+    await page.locator('label', { hasText: 'RS-1003' }).locator('input[type="checkbox"]').check();
     await page.getByRole('button', { name: /Plan best stop order/i }).click();
     await expect(page.getByText(/Load used/i)).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-route-planner.png'), fullPage: true });
+
+    await page.getByRole('button', { name: /Save & dispatch route/i }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: /Yes, dispatch route/i }).click();
+    await expect(page.getByText(/saved and assigned to Elena Ortiz \(Regional Semi 03\)/i)).toBeVisible();
 
     await page.getByRole('link', { name: 'Shipments' }).click();
     await page.waitForURL('**/shipments');
     await dismissGuideIfOpen(page);
     await expect(page.getByRole('heading', { name: 'Shipments', exact: true })).toBeVisible();
-    await page.getByText('RS-1001').first().click();
+    await page.getByText('RS-1003').first().click();
+    await expect(page.getByText(/Currently assigned to Elena Ortiz \(Regional Semi 03\)/i)).toBeVisible();
     await expect(page.getByText(/Step-by-step history/i)).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-shipments-inspector.png'), fullPage: true });
 
@@ -110,6 +120,20 @@ test.describe('RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & A
     await expect(page.getByText('Total service spend')).toBeVisible();
     await expect(page.getByText('Box Truck 01').first()).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-fleet-service.png'), fullPage: true });
+
+    // Log a real service bill ($375) on available Sprinter Van 02, confirm it, verify totals update, then settle it
+    await page.getByLabel('Vehicle for maintenance').selectOption('33333333-3333-4333-8333-333333333302');
+    await page.getByLabel('Service type').selectOption('repair');
+    await page.getByLabel('Service bill cost in dollars').fill('375');
+    await page.getByPlaceholder(/Repair note/i).fill('Door sensor replacement');
+    await page.getByRole('button', { name: /Put in service/i }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: /Yes, log bill/i }).click();
+    await expect(page.getByText('$1,020').first()).toBeVisible();
+    await page.locator('li', { hasText: 'Door sensor replacement' }).getByRole('button', { name: /Mark done/i }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: /Yes, settle bill/i }).click();
+    await expect(page.getByText('$375').first()).toBeVisible();
 
     await page.getByRole('link', { name: 'Alerts & team' }).click();
     await page.waitForURL('**/operations');

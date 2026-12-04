@@ -70,8 +70,7 @@ export default function WarehousePage() {
       setPendingHandoff(null);
       setErrMsg(null);
       setNotice('Warehouse dock check-in saved.');
-      void queryClient.invalidateQueries({ queryKey: ['warehouse-shipments'] });
-      void queryClient.invalidateQueries({ queryKey: ['warehouses'] });
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setPendingHandoff(null);

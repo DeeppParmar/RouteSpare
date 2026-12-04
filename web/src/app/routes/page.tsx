@@ -71,7 +71,18 @@ export default function RoutesPage() {
   });
   const shipmentsQuery = useQuery({
     queryKey: ['shipments-for-route'],
-    queryFn: () => apiFetch<Array<{ id: string; tracking_code: string; destination_city: string; weight_kg: string; status: string }>>('/api/v1/shipments?limit=50'),
+    queryFn: () =>
+      apiFetch<
+        Array<{
+          id: string;
+          tracking_code: string;
+          destination_city: string;
+          weight_kg: string;
+          status: string;
+          driver_name?: string | null;
+          vehicle_label?: string | null;
+        }>
+      >('/api/v1/shipments?limit=50'),
     enabled: Boolean(user),
   });
   const routesQuery = useQuery({
@@ -136,11 +147,10 @@ export default function RoutesPage() {
     onSuccess: () => {
       setConfirmDispatch(false);
       setErrorMsg(null);
-      setSavedBanner('Route saved and sent to the driver.');
+      setSavedBanner(`Route "${routeName}" saved and assigned to ${chosenDriver} (${chosenVehicle}).`);
       setSelectedShipments([]);
       setPreview(null);
-      void queryClient.invalidateQueries({ queryKey: ['route-plans'] });
-      void queryClient.invalidateQueries({ queryKey: ['shipments-for-route'] });
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setConfirmDispatch(false);
@@ -157,6 +167,8 @@ export default function RoutesPage() {
   const chosenVehicle = vehiclesQuery.data?.data.find((v) => v.id === activeVehId)?.label ?? 'vehicle';
 
   const toggleShipment = (id: string) => {
+    setPreview(null);
+    setSavedBanner(null);
     setSelectedShipments((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
@@ -202,8 +214,13 @@ export default function RoutesPage() {
                   <div>
                     <label className="block text-[13px] font-medium text-ink">Start warehouse</label>
                     <select
+                      aria-label="Start warehouse"
                       value={activeWhId}
-                      onChange={(e) => setWarehouseId(e.target.value)}
+                      onChange={(e) => {
+                        setWarehouseId(e.target.value);
+                        setPreview(null);
+                        setSavedBanner(null);
+                      }}
                       className="mt-1 h-9 w-full rounded-[8px] border hairline bg-paper px-3 text-[13px]"
                     >
                       {(warehousesQuery.data?.data ?? []).map((w) => (
@@ -216,13 +233,17 @@ export default function RoutesPage() {
                   <div>
                     <label className="block text-[13px] font-medium text-ink">Driver</label>
                     <select
+                      aria-label="Driver"
                       value={activeDrvId}
-                      onChange={(e) => setDriverId(e.target.value)}
+                      onChange={(e) => {
+                        setDriverId(e.target.value);
+                        setSavedBanner(null);
+                      }}
                       className="mt-1 h-9 w-full rounded-[8px] border hairline bg-paper px-3 text-[13px]"
                     >
                       {(driversQuery.data?.data ?? []).map((d) => (
                         <option key={d.id} value={d.id}>
-                          {d.full_name}
+                          {d.full_name} ({formatStatusLabel(d.status)})
                         </option>
                       ))}
                     </select>
@@ -232,8 +253,13 @@ export default function RoutesPage() {
                 <div>
                   <label className="block text-[13px] font-medium text-ink">Truck or van</label>
                   <select
+                    aria-label="Truck or van"
                     value={activeVehId}
-                    onChange={(e) => setVehicleId(e.target.value)}
+                    onChange={(e) => {
+                      setVehicleId(e.target.value);
+                      setPreview(null);
+                      setSavedBanner(null);
+                    }}
                     className="mt-1 h-9 w-full rounded-[8px] border hairline bg-paper px-3 text-[13px]"
                   >
                     {(vehiclesQuery.data?.data ?? []).map((v) => (
@@ -250,21 +276,34 @@ export default function RoutesPage() {
                     Shipments to include ({selectedShipments.length} selected)
                   </p>
                   <div className="max-h-56 divide-y divide-ink/[0.07] overflow-y-auto rounded-[10px] border hairline bg-paper">
-                    {eligibleShipments.map((s) => (
-                      <label key={s.id} className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-[13px] hover:bg-raised/60">
-                        <span className="flex items-center gap-2.5">
-                          <input
-                            type="checkbox"
-                            checked={selectedShipments.includes(s.id)}
-                            onChange={() => toggleShipment(s.id)}
-                            className="h-4 w-4 rounded border-ink/30 text-accent"
-                          />
-                          <span className="font-mono font-medium text-ink">{s.tracking_code}</span>
-                          <span className="text-ink-secondary">{s.destination_city}</span>
-                        </span>
-                        <span className="font-mono text-[12px] text-ink-muted tabular-nums">{s.weight_kg} kg</span>
-                      </label>
-                    ))}
+                    {eligibleShipments.length === 0 ? (
+                      <p className="px-3 py-4 text-[12px] text-ink-muted">
+                        All current shipments are already delivered or out on the road.
+                      </p>
+                    ) : (
+                      eligibleShipments.map((s) => (
+                        <label key={s.id} className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-[13px] hover:bg-raised/60">
+                          <span className="flex items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={selectedShipments.includes(s.id)}
+                              onChange={() => toggleShipment(s.id)}
+                              className="h-4 w-4 rounded border-ink/30 text-accent"
+                            />
+                            <span>
+                              <span className="font-mono font-medium text-ink">{s.tracking_code}</span>{' '}
+                              <span className="text-ink-secondary">{s.destination_city}</span>
+                              {s.driver_name && (
+                                <span className="block text-[11px] text-ink-muted">
+                                  Currently: {s.driver_name} ({s.vehicle_label})
+                                </span>
+                              )}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[12px] text-ink-muted tabular-nums">{s.weight_kg} kg</span>
+                        </label>
+                      ))
+                    )}
                   </div>
                 </div>
 
@@ -272,14 +311,20 @@ export default function RoutesPage() {
                   <div className="flex flex-wrap gap-2.5">
                     <SecondaryButton
                       onClick={() => optimizeMutation.mutate()}
-                      disabled={selectedShipments.length === 0 || optimizeMutation.isPending}
+                      disabled={selectedShipments.length === 0 || !activeWhId || !activeVehId || optimizeMutation.isPending}
                     >
                       <RouteIcon className="h-4 w-4" strokeWidth={1.5} />
                       {optimizeMutation.isPending ? 'Calculating...' : 'Plan best stop order'}
                     </SecondaryButton>
                     <PrimaryButton
                       onClick={() => setConfirmDispatch(true)}
-                      disabled={selectedShipments.length === 0 || dispatchRouteMutation.isPending}
+                      disabled={
+                        selectedShipments.length === 0 ||
+                        !activeWhId ||
+                        !activeVehId ||
+                        !activeDrvId ||
+                        dispatchRouteMutation.isPending
+                      }
                     >
                       {dispatchRouteMutation.isPending ? 'Dispatching...' : 'Save & dispatch route'}
                     </PrimaryButton>

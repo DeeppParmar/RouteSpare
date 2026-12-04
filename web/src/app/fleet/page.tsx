@@ -3,14 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Wrench } from 'lucide-react';
+import { Check, Plus, Wrench } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { RoleGuard } from '@/components/RoleGuard';
 import { Card, ErrorBanner, PrimaryButton, SecondaryButton, StatCard, StatusBadge } from '@/components/UiPrimitives';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatCurrencyCents, formatDateTime } from '@/lib/format';
+import { formatCurrencyCents, formatDateTime, formatStatusLabel } from '@/lib/format';
 
 export default function FleetPage() {
   const { user, loading } = useAuth();
@@ -29,6 +29,7 @@ export default function FleetPage() {
   const [maintDesc, setMaintDesc] = useState('');
   const [maintCostDollars, setMaintCostDollars] = useState('250');
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const [confirmState, setConfirmState] = useState<
     | { kind: 'addVehicle' }
@@ -110,13 +111,15 @@ export default function FleetPage() {
     onSuccess: () => {
       setConfirmState(null);
       setErrMsg(null);
+      setSuccessMsg(`Vehicle "${label}" added to active fleet.`);
       setShowAddVeh(false);
       setPlate('');
       setLabel('');
-      void queryClient.invalidateQueries({ queryKey: ['fleet-vehicles'] });
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setConfirmState(null);
+      setSuccessMsg(null);
       setErrMsg((err as Error).message);
     },
   });
@@ -124,10 +127,12 @@ export default function FleetPage() {
   const addMaintMutation = useMutation({
     mutationFn: () => {
       const parsedCostCents = Math.max(0, Math.round((Number(maintCostDollars) || 0) * 100));
+      const chosenId =
+        maintVehId || vehiclesQuery.data?.data.find((v) => v.status === 'available')?.id || '';
       return apiFetch('/api/v1/fleet/maintenance', {
         method: 'POST',
         body: JSON.stringify({
-          vehicleId: maintVehId || vehiclesQuery.data?.data[0]?.id,
+          vehicleId: chosenId,
           maintenanceType: maintType,
           description: maintDesc || 'Scheduled safety inspection',
           costCents: parsedCostCents,
@@ -139,13 +144,15 @@ export default function FleetPage() {
     onSuccess: () => {
       setConfirmState(null);
       setErrMsg(null);
+      setSuccessMsg(`Logged service bill for ${chosenMaintVeh} and marked it In service.`);
       setMaintDesc('');
       setMaintCostDollars('250');
-      void queryClient.invalidateQueries({ queryKey: ['fleet-vehicles'] });
-      void queryClient.invalidateQueries({ queryKey: ['fleet-maintenance'] });
+      setMaintVehId('');
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setConfirmState(null);
+      setSuccessMsg(null);
       setErrMsg((err as Error).message);
     },
   });
@@ -159,11 +166,12 @@ export default function FleetPage() {
     onSuccess: () => {
       setConfirmState(null);
       setErrMsg(null);
-      void queryClient.invalidateQueries({ queryKey: ['fleet-vehicles'] });
-      void queryClient.invalidateQueries({ queryKey: ['fleet-maintenance'] });
+      setSuccessMsg('Service bill settled and vehicle returned to Available.');
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setConfirmState(null);
+      setSuccessMsg(null);
       setErrMsg((err as Error).message);
     },
   });
@@ -173,7 +181,12 @@ export default function FleetPage() {
   const isAdmin = user.role === 'fleet_admin';
   const vehicles = vehiclesQuery.data?.data ?? [];
   const maintenanceList = maintenanceQuery.data?.data ?? [];
-  const chosenMaintVeh = vehicles.find((v) => v.id === (maintVehId || vehicles[0]?.id))?.label ?? 'this vehicle';
+  const availableVehicles = vehicles.filter((v) => v.status === 'available');
+  const activeMaintVehId =
+    maintVehId && vehicles.some((v) => v.id === maintVehId && v.status === 'available')
+      ? maintVehId
+      : (availableVehicles[0]?.id ?? '');
+  const chosenMaintVeh = vehicles.find((v) => v.id === activeMaintVehId)?.label ?? 'this vehicle';
   const totalBillingCents = maintenanceList.reduce((acc, m) => acc + (m.cost_cents ?? 0), 0);
   const openMaintList = maintenanceList.filter((m) => m.status !== 'completed');
   const openBillingCents = openMaintList.reduce((acc, m) => acc + (m.cost_cents ?? 0), 0);
@@ -198,6 +211,12 @@ export default function FleetPage() {
       <RoleGuard allowedRoles={['fleet_admin']}>
         <div className="space-y-6">
           {errMsg && <ErrorBanner message={errMsg} />}
+          {successMsg && (
+            <div className="flex items-center gap-2 rounded-[10px] border border-positive/25 bg-green-50 px-4 py-3 text-[13px] text-positive">
+              <Check className="h-4 w-4" strokeWidth={1.75} />
+              {successMsg}
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-3">
             <StatCard
@@ -324,13 +343,14 @@ export default function FleetPage() {
               >
                 <select
                   aria-label="Vehicle for maintenance"
-                  value={maintVehId || vehicles[0]?.id || ''}
+                  value={activeMaintVehId}
                   onChange={(e) => setMaintVehId(e.target.value)}
                   className="h-9 rounded-[8px] border hairline bg-surface px-2.5 text-[13px] sm:col-span-4"
                 >
+                  {availableVehicles.length === 0 && <option value="">No available trucks right now</option>}
                   {vehicles.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
+                    <option key={v.id} value={v.id} disabled={v.status !== 'available'}>
+                      {v.label} ({formatStatusLabel(v.status)})
                     </option>
                   ))}
                 </select>
@@ -366,7 +386,11 @@ export default function FleetPage() {
                   placeholder="Repair note (e.g. Front brake pad replacement)"
                   className="h-9 rounded-[8px] border hairline bg-surface px-3 text-[13px] sm:col-span-8"
                 />
-                <SecondaryButton type="submit" disabled={addMaintMutation.isPending} className="whitespace-nowrap sm:col-span-4 justify-center">
+                <SecondaryButton
+                  type="submit"
+                  disabled={addMaintMutation.isPending || !activeMaintVehId}
+                  className="whitespace-nowrap sm:col-span-4 justify-center"
+                >
                   <Wrench className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Put in service
                 </SecondaryButton>

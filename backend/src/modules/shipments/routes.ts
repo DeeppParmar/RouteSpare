@@ -411,12 +411,23 @@ shipmentsRouter.post(
              RETURNING vehicle_id`,
             [cur.id, body.status === 'delivered' ? 'completed' : 'cancelled']
           );
+          await db.query(
+            `UPDATE route_stops SET status = $2, completed_at = NOW()
+             WHERE shipment_id = $1 AND status NOT IN ('completed', 'skipped')`,
+            [cur.id, body.status === 'delivered' ? 'completed' : 'skipped']
+          );
           if (actAssign.rows[0]) {
-            await db.query(
-              `UPDATE vehicles SET status = 'available', updated_at = NOW()
-               WHERE id = $1 AND status = 'on_route'`,
+            const rem = await db.query<{ count: string }>(
+              `SELECT COUNT(*)::text AS count FROM assignments WHERE vehicle_id = $1 AND status = 'active'`,
               [actAssign.rows[0].vehicle_id]
             );
+            if (Number(rem.rows[0]?.count ?? 0) === 0) {
+              await db.query(
+                `UPDATE vehicles SET status = 'available', updated_at = NOW()
+                 WHERE id = $1 AND status = 'on_route'`,
+                [actAssign.rows[0].vehicle_id]
+              );
+            }
           }
         }
 
@@ -493,10 +504,21 @@ shipmentsRouter.post('/:id/pod', requireAuth, requireRole('driver', 'dispatcher'
         [ship.id, ship.status, user.sub, user.role, `POD signed by ${body.recipientName}`]
       );
       await db.query(`UPDATE assignments SET status = 'completed', completed_at = NOW() WHERE id = $1`, [assign.id]);
-      await db.query(
-        `UPDATE route_stops SET status = 'completed', completed_at = NOW() WHERE shipment_id = $1 AND status != 'completed'`,
+      const affectedRoutes = await db.query<{ route_plan_id: string }>(
+        `UPDATE route_stops SET status = 'completed', completed_at = NOW()
+         WHERE shipment_id = $1 AND status != 'completed'
+         RETURNING route_plan_id`,
         [ship.id]
       );
+      for (const r of affectedRoutes.rows) {
+        const openStops = await db.query<{ count: string }>(
+          `SELECT COUNT(*)::text AS count FROM route_stops WHERE route_plan_id = $1 AND status NOT IN ('completed', 'skipped')`,
+          [r.route_plan_id]
+        );
+        if (Number(openStops.rows[0]?.count ?? 0) === 0) {
+          await db.query(`UPDATE route_plans SET status = 'completed', updated_at = NOW() WHERE id = $1`, [r.route_plan_id]);
+        }
+      }
 
       const remaining = await db.query<{ count: string }>(
         `SELECT COUNT(*)::text AS count FROM assignments WHERE vehicle_id = $1 AND status = 'active'`,

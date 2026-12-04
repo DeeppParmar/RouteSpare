@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, X } from 'lucide-react';
+import { Check, Plus, Search, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CopyButton } from '@/components/CopyButton';
@@ -30,7 +30,9 @@ interface ShipmentRow {
   is_delayed: boolean;
   carrier_label_code: string | null;
   version: number;
+  driver_id: string | null;
   driver_name: string | null;
+  vehicle_id: string | null;
   vehicle_label: string | null;
 }
 
@@ -64,6 +66,7 @@ export default function ShipmentsPage() {
   const [assignDriverId, setAssignDriverId] = useState('');
   const [assignVehicleId, setAssignVehicleId] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   const [pendingConfirm, setPendingConfirm] = useState<
     | { kind: 'create' }
@@ -154,8 +157,10 @@ export default function ShipmentsPage() {
       setDestLat('');
       setDestLng('');
       setFormMsg(null);
+      setActionError(null);
+      setActionSuccess(`Shipment ${res.data.tracking_code} created.`);
       setSelectedId(res.data.id);
-      void queryClient.invalidateQueries({ queryKey: ['shipments'] });
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setPendingConfirm(null);
@@ -164,24 +169,35 @@ export default function ShipmentsPage() {
   });
 
   const assignMutation = useMutation({
-    mutationFn: (shipment: ShipmentRow) =>
-      apiFetch('/api/v1/dispatch/assignments', {
-        method: 'POST',
+    mutationFn: (shipment: ShipmentRow) => {
+      const targetDriverId = assignDriverId || shipment.driver_id || driversQuery.data?.data[0]?.id;
+      const targetVehicleId =
+        assignVehicleId ||
+        shipment.vehicle_id ||
+        vehiclesQuery.data?.data.find((v) => v.status === 'available')?.id ||
+        vehiclesQuery.data?.data.find((v) => v.status !== 'in_maintenance')?.id ||
+        vehiclesQuery.data?.data[0]?.id;
+      const isReassign = Boolean(shipment.driver_name || shipment.vehicle_label || shipment.status === 'assigned');
+      const path = isReassign ? `/api/v1/dispatch/assignments/${shipment.id}` : '/api/v1/dispatch/assignments';
+      return apiFetch(path, {
+        method: isReassign ? 'PATCH' : 'POST',
         body: JSON.stringify({
-          shipmentId: shipment.id,
-          driverId: assignDriverId || driversQuery.data?.data[0]?.id,
-          vehicleId: assignVehicleId || vehiclesQuery.data?.data.find((v) => v.status === 'available')?.id || vehiclesQuery.data?.data[0]?.id,
+          ...(isReassign ? {} : { shipmentId: shipment.id }),
+          driverId: targetDriverId,
+          vehicleId: targetVehicleId,
           expectedVersion: shipment.version,
         }),
-      }),
-    onSuccess: () => {
+      });
+    },
+    onSuccess: (_res, shipment) => {
       setPendingConfirm(null);
       setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: ['shipments'] });
-      void queryClient.invalidateQueries({ queryKey: ['shipment-detail', selectedId] });
+      setActionSuccess(`Assigned ${shipment.tracking_code} to ${chosenDriverName} (${chosenVehicleLabel}).`);
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setPendingConfirm(null);
+      setActionSuccess(null);
       setActionError((err as Error).message);
     },
   });
@@ -192,14 +208,15 @@ export default function ShipmentsPage() {
         method: 'POST',
         body: JSON.stringify({ status, reason: 'Updated from shipments screen' }),
       }),
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       setPendingConfirm(null);
       setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: ['shipments'] });
-      void queryClient.invalidateQueries({ queryKey: ['shipment-detail', selectedId] });
+      setActionSuccess(`Shipment status updated to ${formatStatusLabel(vars.status)}.`);
+      void queryClient.invalidateQueries();
     },
     onError: (err) => {
       setPendingConfirm(null);
+      setActionSuccess(null);
       setActionError((err as Error).message);
     },
   });
@@ -208,10 +225,17 @@ export default function ShipmentsPage() {
 
   const shipments = shipmentsQuery.data?.data ?? [];
   const detail = detailQuery.data?.data;
+  const effectiveDriverId = assignDriverId || detail?.shipment.driver_id || driversQuery.data?.data[0]?.id || '';
+  const effectiveVehicleId =
+    assignVehicleId ||
+    detail?.shipment.vehicle_id ||
+    vehiclesQuery.data?.data.find((v) => v.status === 'available')?.id ||
+    vehiclesQuery.data?.data.find((v) => v.status !== 'in_maintenance')?.id ||
+    '';
   const chosenDriverName =
-    driversQuery.data?.data.find((d) => d.id === (assignDriverId || driversQuery.data?.data[0]?.id))?.full_name ?? 'selected driver';
+    driversQuery.data?.data.find((d) => d.id === effectiveDriverId)?.full_name ?? 'selected driver';
   const chosenVehicleLabel =
-    vehiclesQuery.data?.data.find((v) => v.id === (assignVehicleId || vehiclesQuery.data?.data.find((x) => x.status === 'available')?.id || vehiclesQuery.data?.data[0]?.id))?.label ?? 'selected truck';
+    vehiclesQuery.data?.data.find((v) => v.id === effectiveVehicleId)?.label ?? 'selected truck';
 
   return (
     <AppShell
@@ -402,6 +426,13 @@ export default function ShipmentsPage() {
             </Card>
           )}
 
+          {actionSuccess && (
+            <div className="flex items-center gap-2 rounded-[10px] border border-positive/25 bg-green-50 px-4 py-3 text-[13px] text-positive">
+              <Check className="h-4 w-4" strokeWidth={1.75} />
+              {actionSuccess}
+            </div>
+          )}
+
           {shipmentsQuery.isError && <ErrorBanner message={(shipmentsQuery.error as Error).message} />}
 
           <div className={`grid gap-6 ${selectedId ? 'lg:grid-cols-[1.35fr_0.95fr]' : ''}`}>
@@ -426,7 +457,10 @@ export default function ShipmentsPage() {
                           key={s.id}
                           onClick={() => {
                             setSelectedId(s.id);
+                            setAssignDriverId(s.driver_id ?? '');
+                            setAssignVehicleId(s.vehicle_id ?? '');
                             setActionError(null);
+                            setActionSuccess(null);
                           }}
                           className={`cursor-pointer transition-colors ${
                             selectedId === s.id ? 'bg-accent-soft/60' : 'hover:bg-paper/80'
@@ -482,15 +516,21 @@ export default function ShipmentsPage() {
 
                   {actionError && <ErrorBanner message={actionError} />}
 
-                  {canManage && ['pending_dispatch', 'at_warehouse'].includes(detail.shipment.status) && !detail.shipment.driver_name && (
+                  {canManage && ['pending_dispatch', 'at_warehouse', 'assigned', 'failed_delivery'].includes(detail.shipment.status) && (
                     <div className="space-y-2.5 rounded-[10px] border hairline bg-paper p-3.5">
                       <div>
-                        <p className="text-[13px] font-medium text-ink">Assign driver & truck</p>
-                        <p className="text-[11px] text-ink-muted">Trucks currently in service are blocked automatically.</p>
+                        <p className="text-[13px] font-medium text-ink">
+                          {detail.shipment.driver_name ? 'Change driver & truck' : 'Assign driver & truck'}
+                        </p>
+                        <p className="text-[11px] text-ink-muted">
+                          {detail.shipment.driver_name
+                            ? `Currently assigned to ${detail.shipment.driver_name} (${detail.shipment.vehicle_label ?? 'truck'}).`
+                            : 'Trucks currently in service are blocked automatically.'}
+                        </p>
                       </div>
                       <select
                         aria-label="Select driver"
-                        value={assignDriverId || driversQuery.data?.data[0]?.id || ''}
+                        value={effectiveDriverId}
                         onChange={(e) => setAssignDriverId(e.target.value)}
                         className="h-9 w-full rounded-[8px] border hairline bg-surface px-2.5 text-[13px]"
                       >
@@ -502,22 +542,26 @@ export default function ShipmentsPage() {
                       </select>
                       <select
                         aria-label="Select vehicle"
-                        value={assignVehicleId || vehiclesQuery.data?.data.find((v) => v.status === 'available')?.id || vehiclesQuery.data?.data[0]?.id || ''}
+                        value={effectiveVehicleId}
                         onChange={(e) => setAssignVehicleId(e.target.value)}
                         className="h-9 w-full rounded-[8px] border hairline bg-surface px-2.5 text-[13px]"
                       >
                         {(vehiclesQuery.data?.data ?? []).map((v) => (
-                          <option key={v.id} value={v.id}>
+                          <option key={v.id} value={v.id} disabled={v.status === 'in_maintenance' || v.status === 'retired'}>
                             {v.label} · max {v.capacity_kg} kg ({formatStatusLabel(v.status)})
                           </option>
                         ))}
                       </select>
                       <PrimaryButton
                         onClick={() => setPendingConfirm({ kind: 'assign', shipment: detail.shipment })}
-                        disabled={assignMutation.isPending}
+                        disabled={assignMutation.isPending || !effectiveDriverId || !effectiveVehicleId}
                         className="w-full"
                       >
-                        {assignMutation.isPending ? 'Assigning...' : 'Assign driver & truck'}
+                        {assignMutation.isPending
+                          ? 'Saving...'
+                          : detail.shipment.driver_name
+                            ? 'Save new driver & truck'
+                            : 'Assign driver & truck'}
                       </PrimaryButton>
                     </div>
                   )}

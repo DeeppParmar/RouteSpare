@@ -311,4 +311,58 @@ describe('RouteSphere API — Core, Security, Concurrency, and Tracking Invarian
     assert.equal(retried.status, 200);
     assert.equal(retried.body.data.processed.sent, 1);
   });
+
+  it('persists route vehicle/driver selection and supports optimistic reassignment', async () => {
+    const disp = await loginAs('dispatcher@routesphere.local');
+
+    // Dispatch RS-1003 (already assigned to driver2/vehVan2) onto driver1/vehSemi3
+    const routeRes = await request(app)
+      .post('/api/v1/dispatch/routes')
+      .set('Authorization', `Bearer ${disp.accessToken}`)
+      .send({
+        name: 'Semi Reassignment Run',
+        originWarehouseId: IDS.whChicago,
+        vehicleId: IDS.vehSemi3,
+        driverId: IDS.driver1,
+        shipmentIds: [IDS.ship3],
+      });
+    assert.equal(routeRes.status, 201);
+
+    // Inspect RS-1003: must now reflect driver1 & vehSemi3, and vehVan2 must be freed back to available
+    const shipAfterRoute = await request(app)
+      .get(`/api/v1/shipments/${IDS.ship3}`)
+      .set('Authorization', `Bearer ${disp.accessToken}`);
+    assert.equal(shipAfterRoute.status, 200);
+    assert.equal(shipAfterRoute.body.data.shipment.vehicle_id, IDS.vehSemi3);
+    assert.equal(shipAfterRoute.body.data.shipment.driver_id, IDS.driver1);
+
+    const vehList = await request(app)
+      .get('/api/v1/fleet/vehicles')
+      .set('Authorization', `Bearer ${disp.accessToken}`);
+    const semi = (vehList.body.data as Array<{ id: string; status: string }>).find((v) => v.id === IDS.vehSemi3);
+    assert.equal(semi?.status, 'on_route');
+
+    // Explicit PATCH reassignment back to driver2/vehVan2 must update assignment and reject stale expectedVersion
+    const stalePatch = await request(app)
+      .patch(`/api/v1/dispatch/assignments/${IDS.ship3}`)
+      .set('Authorization', `Bearer ${disp.accessToken}`)
+      .send({ driverId: IDS.driver2, vehicleId: IDS.vehVan2, expectedVersion: 999 });
+    assert.equal(stalePatch.status, 409);
+
+    const okPatch = await request(app)
+      .patch(`/api/v1/dispatch/assignments/${IDS.ship3}`)
+      .set('Authorization', `Bearer ${disp.accessToken}`)
+      .send({
+        driverId: IDS.driver2,
+        vehicleId: IDS.vehVan2,
+        expectedVersion: shipAfterRoute.body.data.shipment.version,
+      });
+    assert.equal(okPatch.status, 200);
+
+    const shipAfterPatch = await request(app)
+      .get(`/api/v1/shipments/${IDS.ship3}`)
+      .set('Authorization', `Bearer ${disp.accessToken}`);
+    assert.equal(shipAfterPatch.body.data.shipment.vehicle_id, IDS.vehVan2);
+    assert.equal(shipAfterPatch.body.data.shipment.driver_id, IDS.driver2);
+  });
 });
