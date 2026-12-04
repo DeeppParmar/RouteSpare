@@ -24,13 +24,16 @@ export async function runMigrations(): Promise<string[]> {
     .filter((f) => f.endsWith('.sql'))
     .sort();
 
-  await rawExec(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version TEXT PRIMARY KEY,
-      checksum TEXT NOT NULL,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
+  const reg = await rawQuery<{ sm: string | null }>(`SELECT to_regclass('public.schema_migrations')::text AS sm`);
+  if (!reg.rows[0]?.sm) {
+    await rawExec(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version TEXT PRIMARY KEY,
+        checksum TEXT NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+  }
 
   const appliedRes = await rawQuery<{ version: string; checksum: string }>(
     'SELECT version, checksum FROM schema_migrations ORDER BY version ASC'

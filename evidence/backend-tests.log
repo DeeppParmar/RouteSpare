@@ -11,61 +11,61 @@ TAP version 13
     # Subtest: health and readiness endpoints return ok
     ok 1 - health and readiness endpoints return ok
       ---
-      duration_ms: 37.7513
+      duration_ms: 203.0191
       type: 'test'
       ...
     # Subtest: auth refresh rotates token and revokes reused old tokens
     ok 2 - auth refresh rotates token and revokes reused old tokens
       ---
-      duration_ms: 106.0791
+      duration_ms: 573.7244
       type: 'test'
       ...
     # Subtest: enforces customer location privacy and driver assignment isolation
     ok 3 - enforces customer location privacy and driver assignment isolation
       ---
-      duration_ms: 267.9045
+      duration_ms: 1095.5365
       type: 'test'
       ...
     # Subtest: prevents concurrent double-assignment of the same shipment and blocks vehicles in maintenance
     ok 4 - prevents concurrent double-assignment of the same shipment and blocks vehicles in maintenance
       ---
-      duration_ms: 92.2525
+      duration_ms: 383.0292
       type: 'test'
       ...
     # Subtest: rejects route capacity overflow and invalid status transitions cleanly
     ok 5 - rejects route capacity overflow and invalid status transitions cleanly
       ---
-      duration_ms: 72.232
+      duration_ms: 248.2115
       type: 'test'
       ...
     # Subtest: handles duplicate, out-of-order, and impossible GPS events while preserving trustworthy latest position
     ok 6 - handles duplicate, out-of-order, and impossible GPS events while preserving trustworthy latest position
       ---
-      duration_ms: 150.3494
+      duration_ms: 647.3862
       type: 'test'
       ...
     # Subtest: verifies HMAC webhooks and handles notification outages with dead-letter retry recovery
     ok 7 - verifies HMAC webhooks and handles notification outages with dead-letter retry recovery
       ---
-      duration_ms: 119.678
+      duration_ms: 484.7772
       type: 'test'
       ...
     # Subtest: persists route vehicle/driver selection and supports optimistic reassignment
     ok 8 - persists route vehicle/driver selection and supports optimistic reassignment
       ---
-      duration_ms: 131.1502
+      duration_ms: 442.514
       type: 'test'
       ...
     # Subtest: parses PostgreSQL connection URLs cleanly even with unencoded special characters in password
     ok 9 - parses PostgreSQL connection URLs cleanly even with unencoded special characters in password
       ---
-      duration_ms: 0.6962
+      duration_ms: 1.8764
       type: 'test'
       ...
     1..9
 ok 1 - RouteSphere API — Core, Security, Concurrency, and Tracking Invariants
   ---
-  duration_ms: 1944.1154
+  duration_ms: 7587.2942
   type: 'suite'
   ...
 1..1
@@ -76,4 +76,4 @@ ok 1 - RouteSphere API — Core, Security, Concurrency, and Tracking Invariants
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 2545.5967
+# duration_ms 14145.4272
