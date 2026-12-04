@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { RoleGuard } from '@/components/RoleGuard';
 import { Card, ErrorBanner, PrimaryButton, SecondaryButton, StatusBadge } from '@/components/UiPrimitives';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -15,6 +17,13 @@ export default function OperationsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  const [pendingAction, setPendingAction] = useState<
+    | { kind: 'retryJob'; id: string }
+    | { kind: 'toggleOutage'; nextOutage: boolean }
+    | { kind: 'changeRole'; userId: string; fullName: string; nextRole: UserRole }
+    | null
+  >(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login');
@@ -44,160 +53,242 @@ export default function OperationsPage() {
       apiFetch<{ maps: { rateLimited: boolean }; notifications: { outageSimulated: boolean } }>(
         '/api/v1/analytics/integrations/health'
       ),
-    enabled: Boolean(user),
+    enabled: Boolean(user && (user.role === 'fleet_admin' || user.role === 'dispatcher')),
   });
 
   const usersQuery = useQuery({
     queryKey: ['ops-users'],
     queryFn: () =>
       apiFetch<Array<{ id: string; full_name: string; email: string; role: UserRole; active: boolean }>>('/api/v1/auth/users'),
-    enabled: Boolean(user && (user.role === 'fleet_admin' || user.role === 'dispatcher')),
+    enabled: Boolean(user && user.role === 'fleet_admin'),
   });
 
   const retryJobMutation = useMutation({
     mutationFn: (id: string) => apiFetch(`/api/v1/analytics/jobs/${id}/retry`, { method: 'POST', body: JSON.stringify({}) }),
     onSuccess: () => {
+      setPendingAction(null);
       setErrMsg(null);
       void queryClient.invalidateQueries({ queryKey: ['ops-jobs'] });
       void queryClient.invalidateQueries({ queryKey: ['ops-notifications'] });
     },
-    onError: (err) => setErrMsg((err as Error).message),
+    onError: (err) => {
+      setPendingAction(null);
+      setErrMsg((err as Error).message);
+    },
   });
 
   const simMutation = useMutation({
     mutationFn: (payload: { notificationOutage?: boolean; mapsRateLimit?: boolean }) =>
       apiFetch('/api/v1/analytics/integrations/simulate', { method: 'POST', body: JSON.stringify(payload) }),
     onSuccess: () => {
+      setPendingAction(null);
       void queryClient.invalidateQueries({ queryKey: ['ops-integrations-health'] });
     },
-    onError: (err) => setErrMsg((err as Error).message),
+    onError: (err) => {
+      setPendingAction(null);
+      setErrMsg((err as Error).message);
+    },
   });
 
   const roleMutation = useMutation({
     mutationFn: ({ id, role }: { id: string; role: UserRole }) =>
       apiFetch(`/api/v1/auth/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
     onSuccess: () => {
+      setPendingAction(null);
       setErrMsg(null);
       void queryClient.invalidateQueries({ queryKey: ['ops-users'] });
     },
-    onError: (err) => setErrMsg((err as Error).message),
+    onError: (err) => {
+      setPendingAction(null);
+      setErrMsg((err as Error).message);
+    },
   });
 
   if (loading || !user) return null;
 
   const health = healthQuery.data?.data;
+  const isAdmin = user.role === 'fleet_admin';
 
   return (
-    <AppShell title="Alerts & team" subtitle="Delivery alerts, background job recovery, integration health, and role access">
-      <div className="space-y-6">
-        {errMsg && <ErrorBanner message={errMsg} />}
+    <AppShell
+      title={isAdmin ? 'Alerts & team' : 'Delivery alerts'}
+      subtitle={
+        isAdmin
+          ? 'Monitor customer notifications, retry failed alerts, and manage who has each role'
+          : 'Check customer delivery messages and retry any alerts that failed to send'
+      }
+      guide={{
+        sectionKey: `operations_${user.role}`,
+        title: isAdmin ? 'How Alerts & Team works' : 'How Delivery Alerts works',
+        summary: isAdmin
+          ? 'Watch outgoing customer alerts, resend any messages that failed during an outage, and set each team member’s role.'
+          : 'Review messages sent to customers when orders are created, delayed, or delivered.',
+        steps: [
+          'Recent notifications shows every message sent to customers and whether it succeeded.',
+          'Under Background alert queue, click "Retry" to resend any failed notification once the service is healthy.',
+          isAdmin
+            ? 'Under Team roles, only Fleet Managers can change a person’s role—every change asks you to confirm first.'
+            : 'Use the left sidebar anytime to return to Overview or Route planner.',
+        ],
+      }}
+    >
+      <RoleGuard allowedRoles={['fleet_admin', 'dispatcher']}>
+        <div className="space-y-6">
+          {errMsg && <ErrorBanner message={errMsg} />}
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card title="Recent notifications" subtitle="Customer and delay messages dispatched by the outbox">
-            <ul className="divide-y divide-ink/[0.07] text-[13px]">
-              {(notificationsQuery.data?.data ?? []).slice(0, 8).map((n) => (
-                <li key={n.id} className="flex items-start justify-between gap-3 py-2.5">
-                  <div>
-                    <p className="text-ink">{n.message}</p>
-                    <p className="font-mono text-[11px] text-ink-muted tabular-nums">
-                      {n.channel} · {n.attempts} tries · {formatDateTime(n.created_at)}
-                    </p>
-                  </div>
-                  <StatusBadge status={n.status} />
-                </li>
-              ))}
-            </ul>
-          </Card>
-
-          <Card
-            title="Background jobs & recovery"
-            subtitle="Failed or dead-lettered jobs can be safely replayed once providers recover."
-            action={
-              health && (
-                <div className="flex gap-2">
-                  <SecondaryButton
-                    onClick={() =>
-                      simMutation.mutate({ notificationOutage: !health.notifications.outageSimulated })
-                    }
-                  >
-                    {health.notifications.outageSimulated ? 'Restore alerts' : 'Simulate alert outage'}
-                  </SecondaryButton>
-                </div>
-              )
-            }
-          >
-            <ul className="divide-y divide-ink/[0.07] text-[13px]">
-              {(jobsQuery.data?.data ?? []).length === 0 ? (
-                <p className="text-ink-secondary">No background jobs queued yet.</p>
-              ) : (
-                (jobsQuery.data?.data ?? []).slice(0, 8).map((j) => (
-                  <li key={j.id} className="flex items-center justify-between gap-3 py-2.5">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card title="Customer notifications" subtitle="Messages sent for new orders, delays, and completed deliveries">
+              <ul className="divide-y divide-ink/[0.07] text-[13px]">
+                {(notificationsQuery.data?.data ?? []).slice(0, 8).map((n) => (
+                  <li key={n.id} className="flex items-start justify-between gap-3 py-2.5">
                     <div>
-                      <p className="font-mono text-[12px] font-medium text-ink">{j.job_type}</p>
-                      <p className="text-[12px] text-ink-secondary">
-                        Attempts {j.attempts}/{j.max_attempts}
-                        {j.last_error ? ` · ${j.last_error}` : ''}
+                      <p className="text-ink">{n.message}</p>
+                      <p className="font-mono text-[11px] text-ink-muted tabular-nums">
+                        {n.channel} · {n.attempts} try · {formatDateTime(n.created_at)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge status={j.status} />
-                      {j.status !== 'completed' && (
-                        <PrimaryButton onClick={() => retryJobMutation.mutate(j.id)}>
-                          <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                          Retry
-                        </PrimaryButton>
-                      )}
-                    </div>
+                    <StatusBadge status={n.status} />
                   </li>
-                ))
-              )}
-            </ul>
-          </Card>
+                ))}
+              </ul>
+            </Card>
+
+            <Card
+              title="Background alert queue"
+              subtitle="Failed alerts stay queued safely and can be retried with one click."
+              action={
+                health && (
+                  <SecondaryButton
+                    onClick={() =>
+                      setPendingAction({ kind: 'toggleOutage', nextOutage: !health.notifications.outageSimulated })
+                    }
+                  >
+                    {health.notifications.outageSimulated ? 'Restore alerts' : 'Test alert outage'}
+                  </SecondaryButton>
+                )
+              }
+            >
+              <ul className="divide-y divide-ink/[0.07] text-[13px]">
+                {(jobsQuery.data?.data ?? []).length === 0 ? (
+                  <p className="text-ink-secondary">No pending or failed alerts right now.</p>
+                ) : (
+                  (jobsQuery.data?.data ?? []).slice(0, 8).map((j) => (
+                    <li key={j.id} className="flex items-center justify-between gap-3 py-2.5">
+                      <div>
+                        <p className="text-[13px] font-medium text-ink">
+                          {j.job_type === 'SEND_NOTIFICATION' ? 'Send customer alert' : j.job_type}
+                        </p>
+                        <p className="text-[12px] text-ink-secondary">
+                          Tries {j.attempts}/{j.max_attempts}
+                          {j.last_error ? ` · ${j.last_error}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={j.status} />
+                        {j.status !== 'completed' && (
+                          <PrimaryButton onClick={() => setPendingAction({ kind: 'retryJob', id: j.id })}>
+                            <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            Retry
+                          </PrimaryButton>
+                        )}
+                      </div>
+                    </li>
+                  ))
+                )}
+              </ul>
+            </Card>
+          </div>
+
+          {isAdmin && (
+            <Card
+              title="Team roles & permissions"
+              subtitle="Only Fleet Managers can change roles. Each role can only open its own screens and records."
+            >
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b hairline text-[12px] text-ink-muted">
+                      <th className="pb-2.5 font-medium">Person</th>
+                      <th className="pb-2.5 font-medium">Work email</th>
+                      <th className="pb-2.5 font-medium">Assigned role</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ink/[0.07]">
+                    {(usersQuery.data?.data ?? []).map((u) => (
+                      <tr key={u.id}>
+                        <td className="py-2.5 font-medium text-ink">{u.full_name}</td>
+                        <td className="py-2.5 font-mono text-[12px] text-ink-secondary">{u.email}</td>
+                        <td className="py-2.5">
+                          <select
+                            aria-label={`Role for ${u.full_name}`}
+                            value={u.role}
+                            onChange={(e) =>
+                              setPendingAction({
+                                kind: 'changeRole',
+                                userId: u.id,
+                                fullName: u.full_name,
+                                nextRole: e.target.value as UserRole,
+                              })
+                            }
+                            className="h-8 rounded-[6px] border hairline bg-paper px-2.5 text-[12px]"
+                          >
+                            {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+                              <option key={r} value={r}>
+                                {ROLE_LABELS[r]}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
         </div>
 
-        <Card
-          title="Team roles & access"
-          subtitle="Clear role assignments so each operator sees only the screens they need."
-        >
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13px]">
-              <thead>
-                <tr className="border-b hairline text-[12px] text-ink-muted">
-                  <th className="pb-2.5 font-medium">Name</th>
-                  <th className="pb-2.5 font-medium">Email</th>
-                  <th className="pb-2.5 font-medium">Role</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink/[0.07]">
-                {(usersQuery.data?.data ?? []).map((u) => (
-                  <tr key={u.id}>
-                    <td className="py-2.5 font-medium text-ink">{u.full_name}</td>
-                    <td className="py-2.5 font-mono text-[12px] text-ink-secondary">{u.email}</td>
-                    <td className="py-2.5">
-                      {user.role === 'fleet_admin' ? (
-                        <select
-                          aria-label={`Role for ${u.full_name}`}
-                          value={u.role}
-                          onChange={(e) => roleMutation.mutate({ id: u.id, role: e.target.value as UserRole })}
-                          className="h-8 rounded-[6px] border hairline bg-paper px-2.5 text-[12px]"
-                        >
-                          {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_LABELS[r]}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="text-ink-secondary">{ROLE_LABELS[u.role]}</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      </div>
+        <ConfirmDialog
+          open={pendingAction !== null}
+          tone={pendingAction?.kind === 'changeRole' ? 'danger' : 'primary'}
+          busy={retryJobMutation.isPending || simMutation.isPending || roleMutation.isPending}
+          title={
+            pendingAction?.kind === 'retryJob'
+              ? 'Retry this alert?'
+              : pendingAction?.kind === 'toggleOutage'
+                ? pendingAction.nextOutage
+                  ? 'Simulate an alert provider outage?'
+                  : 'Restore normal alert delivery?'
+                : pendingAction?.kind === 'changeRole'
+                  ? `Change role for ${pendingAction.fullName}?`
+                  : ''
+          }
+          message={
+            pendingAction?.kind === 'retryJob'
+              ? 'Attempts to send this queued customer notification right now.'
+              : pendingAction?.kind === 'toggleOutage'
+                ? pendingAction.nextOutage
+                  ? 'New customer notifications will temporarily fail and wait in the recovery queue for testing.'
+                  : 'Restores normal notification delivery so queued alerts can be retried.'
+                : pendingAction?.kind === 'changeRole'
+                  ? `This changes ${pendingAction.fullName}’s permissions to ${ROLE_LABELS[pendingAction.nextRole]} immediately.`
+                  : ''
+          }
+          confirmLabel={
+            pendingAction?.kind === 'retryJob'
+              ? 'Yes, retry now'
+              : pendingAction?.kind === 'toggleOutage'
+                ? 'Yes, apply setting'
+                : 'Yes, update role'
+          }
+          onCancel={() => setPendingAction(null)}
+          onConfirm={() => {
+            if (pendingAction?.kind === 'retryJob') retryJobMutation.mutate(pendingAction.id);
+            else if (pendingAction?.kind === 'toggleOutage') simMutation.mutate({ notificationOutage: pendingAction.nextOutage });
+            else if (pendingAction?.kind === 'changeRole') roleMutation.mutate({ id: pendingAction.userId, role: pendingAction.nextRole });
+          }}
+        />
+      </RoleGuard>
     </AppShell>
   );
 }

@@ -337,8 +337,8 @@ dispatchRouter.post('/routes', requireAuth, requireRole('dispatcher', 'fleet_adm
 dispatchRouter.get('/routes', requireAuth, async (req, res, next) => {
   try {
     const user = req.authUser!;
-    if (user.role === 'customer') {
-      throw new AppError(403, 'FORBIDDEN', 'Customers do not have access to fleet route plans.');
+    if (user.role === 'customer' || user.role === 'warehouse_operator') {
+      throw new AppError(403, 'FORBIDDEN', 'Route plans are only available to dispatchers, fleet managers, and assigned drivers.');
     }
 
     const filterSql = user.role === 'driver' ? `WHERE rp.driver_id = $1` : '';

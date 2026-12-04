@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Route } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Route } from 'lucide-react';
 import { PrimaryButton } from '@/components/UiPrimitives';
 import { useAuth } from '@/lib/auth';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type UserRole } from '@/lib/format';
@@ -21,6 +21,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('dispatcher@routesphere.local');
   const [password, setPassword] = useState('DemoPass123!');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -58,16 +59,16 @@ export default function LoginPage() {
       <main className="mx-auto grid max-w-[1120px] gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
         <section className="space-y-6">
           <div>
-            <h1 className="text-[34px] font-medium leading-[1.12] tracking-[-0.02em] text-ink">
-              Clear dispatch and delivery tracking for every role on the floor
+            <h1 className="text-[34px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
+              Simple delivery tracking and dispatch for every person on your team
             </h1>
-            <p className="mt-3 max-w-[52ch] text-[15px] leading-[1.6] text-ink-secondary">
-              Pick a role below to open its workspace immediately, or sign in with your account email. Every screen keeps only the actions that role needs.
+            <p className="mt-3 max-w-[54ch] text-[15px] leading-[1.6] text-ink-secondary">
+              Choose a role below to step straight into its workspace. Each role only sees the tools and customer details meant for its job.
             </p>
           </div>
 
           <div className="space-y-2.5">
-            <p className="text-[13px] font-medium text-ink-secondary">Quick demo access by role</p>
+            <p className="text-[13px] font-medium text-ink-secondary">Pick a role to try</p>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {DEMO_ACCOUNTS.map((acct) => (
                 <button
@@ -79,14 +80,14 @@ export default function LoginPage() {
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[14px] font-medium text-ink">{ROLE_LABELS[acct.role]}</span>
-                      <span className="font-mono text-[11px] text-ink-muted">{acct.name}</span>
+                      <span className="text-[15px] font-medium text-ink">{ROLE_LABELS[acct.role]}</span>
+                      <span className="text-[12px] text-ink-muted">{acct.name}</span>
                     </div>
-                    <p className="mt-1.5 text-[12px] leading-[1.45] text-ink-secondary">
+                    <p className="mt-1.5 text-[13px] leading-[1.45] text-ink-secondary">
                       {ROLE_DESCRIPTIONS[acct.role]}
                     </p>
                   </div>
-                  <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-accent">
+                  <span className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
                     Open {ROLE_LABELS[acct.role].toLowerCase()} view
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </span>
@@ -97,9 +98,9 @@ export default function LoginPage() {
         </section>
 
         <section className="rounded-[16px] border hairline bg-surface p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)] md:p-7">
-          <h2 className="text-[18px] font-medium text-ink">Sign in with email</h2>
+          <h2 className="text-[18px] font-medium text-ink">Sign in with your account</h2>
           <p className="mt-1 text-[13px] text-ink-secondary">
-            Demo password for all seeded roles is <code className="rounded bg-raised px-1.5 py-0.5 font-mono text-[12px]">DemoPass123!</code>
+            All sample accounts use the password <code className="rounded bg-raised px-1.5 py-0.5 font-mono text-[12px]">DemoPass123!</code>
           </p>
 
           <form
@@ -127,14 +128,24 @@ export default function LoginPage() {
               <label htmlFor="login-password" className="block text-[13px] font-medium text-ink">
                 Password
               </label>
-              <input
-                id="login-password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-[8px] border hairline bg-paper px-3 text-[14px] text-ink"
-              />
+              <div className="relative mt-1.5">
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-10 w-full rounded-[8px] border hairline bg-paper pl-3 pr-10 text-[14px] text-ink"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2.5 top-2.5 rounded p-0.5 text-ink-muted hover:text-ink"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" strokeWidth={1.5} /> : <Eye className="h-4 w-4" strokeWidth={1.5} />}
+                </button>
+              </div>
             </div>
 
             {error && (
@@ -143,7 +154,7 @@ export default function LoginPage() {
               </p>
             )}
 
-            <PrimaryButton type="submit" disabled={submitting} className="w-full h-10">
+            <PrimaryButton type="submit" disabled={submitting} className="h-10 w-full">
               {submitting ? 'Signing in...' : 'Sign in'}
             </PrimaryButton>
           </form>

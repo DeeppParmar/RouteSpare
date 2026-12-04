@@ -206,6 +206,9 @@ authRouter.get('/me', requireAuth, async (req, res, next) => {
 authRouter.get('/users', requireAuth, requireRole('fleet_admin', 'dispatcher'), async (req, res, next) => {
   try {
     const roleFilter = typeof req.query.role === 'string' ? req.query.role : null;
+    if (req.authUser!.role === 'dispatcher' && roleFilter !== 'customer') {
+      throw new AppError(403, 'FORBIDDEN', 'Dispatchers may only list customer accounts for order creation.');
+    }
     const rows = roleFilter
       ? await query(
           `SELECT id, email, full_name, role, active, created_at FROM users WHERE role = $1 ORDER BY full_name ASC`,

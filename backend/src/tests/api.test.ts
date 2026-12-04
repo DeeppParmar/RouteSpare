@@ -77,6 +77,36 @@ describe('RouteSphere API — Core, Security, Concurrency, and Tracking Invarian
       .get(`/api/v1/shipments/${IDS.ship3}`)
       .set('Authorization', `Bearer ${drv.accessToken}`);
     assert.equal(drvDenied.status, 403);
+
+    // Strict role scoping: customer cannot list drivers, vehicles, jobs, or fleet-wide metrics
+    const custDrivers = await request(app)
+      .get('/api/v1/fleet/drivers')
+      .set('Authorization', `Bearer ${cust.accessToken}`);
+    assert.equal(custDrivers.status, 403);
+
+    const custVehicles = await request(app)
+      .get('/api/v1/fleet/vehicles')
+      .set('Authorization', `Bearer ${cust.accessToken}`);
+    assert.equal(custVehicles.status, 403);
+
+    const custAnalytics = await request(app)
+      .get('/api/v1/analytics/fleet')
+      .set('Authorization', `Bearer ${cust.accessToken}`);
+    assert.equal(custAnalytics.status, 200);
+    assert.equal('totalVehicles' in custAnalytics.body.data, false);
+
+    // Dispatcher cannot promote user roles or list admin users without ?role=customer
+    const disp = await loginAs('dispatcher@routesphere.local');
+    const dispUsers = await request(app)
+      .get('/api/v1/auth/users')
+      .set('Authorization', `Bearer ${disp.accessToken}`);
+    assert.equal(dispUsers.status, 403);
+
+    const dispPromote = await request(app)
+      .patch(`/api/v1/auth/users/${IDS.customer1User}/role`)
+      .set('Authorization', `Bearer ${disp.accessToken}`)
+      .send({ role: 'fleet_admin' });
+    assert.equal(dispPromote.status, 403);
   });
 
   it('prevents concurrent double-assignment of the same shipment and blocks vehicles in maintenance', async () => {

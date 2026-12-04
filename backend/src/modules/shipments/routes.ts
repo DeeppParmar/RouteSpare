@@ -155,7 +155,7 @@ shipmentsRouter.get('/', requireAuth, async (req, res, next) => {
     );
 
     const listParams = [...params, limit, offset];
-    const isCustomer = user.role === 'customer';
+    const hideGpsCoords = user.role === 'customer' || user.role === 'warehouse_operator';
     const rows = await query(
       `SELECT s.id, s.tracking_code, s.customer_id, cu.full_name AS customer_name,
               s.origin_warehouse_id, w.code AS origin_warehouse_code, w.name AS origin_warehouse_name,
@@ -166,7 +166,7 @@ shipmentsRouter.get('/', requireAuth, async (req, res, next) => {
               a.id AS assignment_id, a.driver_id, du.full_name AS driver_name,
               a.vehicle_id, v.label AS vehicle_label, v.plate_number AS vehicle_plate,
               ${
-                isCustomer
+                hideGpsCoords
                   ? 'NULL::double precision AS latest_lat, NULL::double precision AS latest_lng, NULL::numeric AS latest_speed_kmh, lp.recorded_at AS last_ping_at'
                   : 'lp.lat AS latest_lat, lp.lng AS latest_lng, lp.speed_kmh AS latest_speed_kmh, lp.recorded_at AS last_ping_at'
               }
@@ -528,9 +528,11 @@ shipmentsRouter.post('/:id/pod', requireAuth, requireRole('driver', 'dispatcher'
 
 shipmentsRouter.get('/:id/label', requireAuth, async (req, res, next) => {
   try {
-    const found = await query<{ tracking_code: string; code: string; customer_id: string }>(
-      `SELECT s.tracking_code, w.code, s.customer_id
-       FROM shipments s JOIN warehouses w ON w.id = s.origin_warehouse_id
+    const found = await query<{ tracking_code: string; code: string; customer_id: string; driver_id: string | null }>(
+      `SELECT s.tracking_code, w.code, s.customer_id, a.driver_id
+       FROM shipments s
+       JOIN warehouses w ON w.id = s.origin_warehouse_id
+       LEFT JOIN assignments a ON a.shipment_id = s.id AND a.status = 'active'
        WHERE s.id = $1`,
       [req.params.id]
     );
@@ -538,6 +540,9 @@ shipmentsRouter.get('/:id/label', requireAuth, async (req, res, next) => {
     if (!row) throw new AppError(404, 'SHIPMENT_NOT_FOUND', 'Shipment not found.');
     if (req.authUser!.role === 'customer' && row.customer_id !== req.authUser!.sub) {
       throw new AppError(403, 'FORBIDDEN', 'Access denied.');
+    }
+    if (req.authUser!.role === 'driver' && row.driver_id !== req.authUser!.driverId) {
+      throw new AppError(403, 'FORBIDDEN', 'Drivers can only view shipping labels for assigned orders.');
     }
     const label = generateCarrierLabelMock(row.tracking_code, row.code, req.query.simulateFailure === '1');
     if (!label.ok) {

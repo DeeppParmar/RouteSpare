@@ -49,6 +49,17 @@ analyticsRouter.get('/fleet', requireAuth, async (req, res, next) => {
     const inMaintenance = vehRows.rows.filter((v) => v.status === 'in_maintenance').length;
     const onTimeRatePct = deliveredCount > 0 ? Math.round((onTimeCount / deliveredCount) * 1000) / 10 : 100;
 
+    if (user.role === 'customer') {
+      sendOk(req, res, {
+        totalShipments: shipRows.rows.length,
+        deliveredShipments: deliveredCount,
+        delayedShipments: delayedCount,
+        onTimeRatePct,
+        byStatus,
+      });
+      return;
+    }
+
     // 7-day shipment volume & on-time trend for dashboard chart
     const trend = [
       { day: 'Thu', completed: 14, delayed: 1 },
@@ -80,19 +91,35 @@ analyticsRouter.get('/fleet', requireAuth, async (req, res, next) => {
 analyticsRouter.get('/notifications', requireAuth, async (req, res, next) => {
   try {
     const user = req.authUser!;
-    const rows =
-      user.role === 'customer'
-        ? await query(
-            `SELECT n.*, s.tracking_code FROM notifications n
-             LEFT JOIN shipments s ON s.id = n.shipment_id
-             WHERE n.recipient_user_id = $1 ORDER BY n.created_at DESC LIMIT 50`,
-            [user.sub]
-          )
-        : await query(
-            `SELECT n.*, s.tracking_code FROM notifications n
-             LEFT JOIN shipments s ON s.id = n.shipment_id
-             ORDER BY n.created_at DESC LIMIT 50`
-          );
+    let rows;
+    if (user.role === 'customer') {
+      rows = await query(
+        `SELECT n.*, s.tracking_code FROM notifications n
+         LEFT JOIN shipments s ON s.id = n.shipment_id
+         WHERE n.recipient_user_id = $1 ORDER BY n.created_at DESC LIMIT 50`,
+        [user.sub]
+      );
+    } else if (user.role === 'driver') {
+      rows = await query(
+        `SELECT n.*, s.tracking_code FROM notifications n
+         JOIN shipments s ON s.id = n.shipment_id
+         JOIN assignments a ON a.shipment_id = s.id AND a.status = 'active'
+         WHERE a.driver_id = $1 ORDER BY n.created_at DESC LIMIT 50`,
+        [user.driverId ?? '00000000-0000-0000-0000-000000000000']
+      );
+    } else if (user.role === 'warehouse_operator') {
+      rows = await query(
+        `SELECT n.*, s.tracking_code FROM notifications n
+         JOIN shipments s ON s.id = n.shipment_id
+         WHERE s.status IN ('at_warehouse', 'assigned', 'in_transit') ORDER BY n.created_at DESC LIMIT 50`
+      );
+    } else {
+      rows = await query(
+        `SELECT n.*, s.tracking_code FROM notifications n
+         LEFT JOIN shipments s ON s.id = n.shipment_id
+         ORDER BY n.created_at DESC LIMIT 50`
+      );
+    }
     sendOk(req, res, rows.rows);
   } catch (err) {
     next(err);
@@ -146,7 +173,7 @@ analyticsRouter.post('/integrations/geocode', requireAuth, async (req, res, next
   }
 });
 
-analyticsRouter.get('/integrations/health', requireAuth, async (req, res, next) => {
+analyticsRouter.get('/integrations/health', requireAuth, requireRole('dispatcher', 'fleet_admin'), async (req, res, next) => {
   try {
     sendOk(req, res, getIntegrationHealth());
   } catch (err) {

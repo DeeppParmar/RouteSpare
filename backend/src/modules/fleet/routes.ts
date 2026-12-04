@@ -38,7 +38,7 @@ fleetRouter.get('/warehouses', requireAuth, async (req, res, next) => {
   }
 });
 
-fleetRouter.get('/vehicles', requireAuth, async (req, res, next) => {
+fleetRouter.get('/vehicles', requireAuth, requireRole('dispatcher', 'fleet_admin', 'driver', 'warehouse_operator'), async (req, res, next) => {
   try {
     const statusFilter = typeof req.query.status === 'string' && req.query.status ? req.query.status : null;
     const rows = statusFilter
@@ -87,7 +87,7 @@ fleetRouter.post('/vehicles', requireAuth, requireRole('fleet_admin'), async (re
   }
 });
 
-fleetRouter.get('/drivers', requireAuth, async (req, res, next) => {
+fleetRouter.get('/drivers', requireAuth, requireRole('dispatcher', 'fleet_admin'), async (req, res, next) => {
   try {
     const rows = await query(
       `SELECT d.id, d.user_id, u.full_name, u.email, d.license_number, d.phone, d.status,

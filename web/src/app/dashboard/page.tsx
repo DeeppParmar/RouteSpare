@@ -18,12 +18,12 @@ interface AnalyticsPayload {
   deliveredShipments: number;
   delayedShipments: number;
   onTimeRatePct: number;
-  totalVehicles: number;
-  activeVehicles: number;
-  vehiclesInMaintenance: number;
-  openMaintenanceTickets: number;
+  totalVehicles?: number;
+  activeVehicles?: number;
+  vehiclesInMaintenance?: number;
+  openMaintenanceTickets?: number;
   byStatus: Record<string, number>;
-  trend: Array<{ day: string; completed: number; delayed: number }>;
+  trend?: Array<{ day: string; completed: number; delayed: number }>;
 }
 
 export default function DashboardPage() {
@@ -49,7 +49,7 @@ export default function DashboardPage() {
   const warehousesQuery = useQuery({
     queryKey: ['warehouses'],
     queryFn: () => apiFetch<MapWarehouse[]>('/api/v1/fleet/warehouses'),
-    enabled: Boolean(user),
+    enabled: Boolean(user && user.role !== 'customer'),
   });
 
   if (loading || !user) {
@@ -64,13 +64,31 @@ export default function DashboardPage() {
 
   return (
     <AppShell
-      title={`${ROLE_LABELS[user.role]} overview`}
-      subtitle="Live fleet status, route progress, and deliveries needing action"
+      title={`${ROLE_LABELS[user.role]} home`}
+      subtitle="See what is on the road right now and what needs attention next"
+      guide={{
+        sectionKey: `overview_${user.role}`,
+        title: `Welcome to your ${ROLE_LABELS[user.role]} home`,
+        summary: isStaffOps
+          ? 'This screen gives you a live picture of all active routes, trucks, and deliveries that need attention.'
+          : 'This screen shows only the shipments and daily tasks assigned to your role.',
+        steps: isStaffOps
+          ? [
+              'Check the four summary cards at the top for delayed orders or idle trucks.',
+              'Click any line or tracking button on the map to see who is driving and when they arrive.',
+              'Use the left menu to create orders, plan route stops, or manage vehicle service.',
+            ]
+          : [
+              'Review your active counts in the top summary card.',
+              'Click the blue button on the right to open your main work screen.',
+              'Use the "How this works" button in the top bar anytime you want a reminder.',
+            ],
+      }}
     >
       <div className="space-y-6">
         {(analyticsQuery.isError || shipmentsQuery.isError) && (
           <ErrorBanner
-            message="Could not load live operations data."
+            message="Could not load live delivery information."
             onRetry={() => {
               void analyticsQuery.refetch();
               void shipmentsQuery.refetch();
@@ -78,22 +96,21 @@ export default function DashboardPage() {
           />
         )}
 
-        {/* Role-specific quick focus banner for non-dispatcher roles */}
         {!isStaffOps && (
           <Card
             title={
               user.role === 'driver'
-                ? 'Ready for your route'
+                ? 'Ready for today’s stops'
                 : user.role === 'warehouse_operator'
                   ? 'Warehouse dock floor'
-                  : 'Your active deliveries'
+                  : 'Your package deliveries'
             }
             subtitle={
               user.role === 'driver'
-                ? 'Open your assigned stops to send GPS updates and capture delivery signatures.'
+                ? 'Open your stops list to send location check-ins and collect delivery signatures.'
                 : user.role === 'warehouse_operator'
-                  ? 'Check inbound freight arriving at docks and mark loads departed.'
-                  : 'Track current delivery status, estimated arrival times, and signed receipts.'
+                  ? 'Check trucks arriving at your loading docks and mark loads when they depart.'
+                  : 'See your active orders, expected arrival times, and signed receipts.'
             }
             action={
               <Link
@@ -104,7 +121,7 @@ export default function DashboardPage() {
                     ? 'Open my stops'
                     : user.role === 'warehouse_operator'
                       ? 'Open dock board'
-                      : 'Track by code'}
+                      : 'Look up by code'}
                   <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
                 </PrimaryButton>
               </Link>
@@ -112,11 +129,11 @@ export default function DashboardPage() {
           >
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-[10px] border hairline bg-paper p-3.5">
-                <p className="text-[12px] text-ink-muted">Visible shipments</p>
+                <p className="text-[12px] text-ink-muted">Your shipments</p>
                 <p className="mt-1 font-mono text-[22px] font-medium tabular-nums text-ink">{shipments.length}</p>
               </div>
               <div className="rounded-[10px] border hairline bg-paper p-3.5">
-                <p className="text-[12px] text-ink-muted">In progress</p>
+                <p className="text-[12px] text-ink-muted">On the way</p>
                 <p className="mt-1 font-mono text-[22px] font-medium tabular-nums text-accent">
                   {shipments.filter((s) => !['delivered', 'cancelled'].includes(s.status)).length}
                 </p>
@@ -131,34 +148,32 @@ export default function DashboardPage() {
           </Card>
         )}
 
-        {/* Compact KPI row */}
         {isStaffOps && stats && (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Total shipments" value={stats.totalShipments} context="Across all hubs" />
             <StatCard
-              label="On-time delivery rate"
+              label="On-time deliveries"
               value={`${stats.onTimeRatePct}%`}
               context={`${stats.deliveredShipments} completed`}
               emphasis
             />
             <StatCard
-              label="Active trucks"
-              value={`${stats.activeVehicles} / ${stats.totalVehicles}`}
-              context={`${stats.vehiclesInMaintenance} in service`}
+              label="Trucks on the road"
+              value={`${stats.activeVehicles ?? 0} / ${stats.totalVehicles ?? 0}`}
+              context={`${stats.vehiclesInMaintenance ?? 0} in service`}
             />
             <StatCard
-              label="Delayed shipments"
+              label="Needs attention"
               value={stats.delayedShipments}
               context={`${stats.byStatus.pending_dispatch ?? 0} waiting for driver`}
             />
           </div>
         )}
 
-        {/* Interactive Route & Fleet Map */}
         {user.role !== 'customer' && (
           <Card
             title="Live route & fleet map"
-            subtitle="Click any route line or tracking pill to inspect its hub, truck, and arrival estimate."
+            subtitle="Click any route line or tracking code button to see the warehouse, driver, and expected arrival."
             action={
               isStaffOps ? (
                 <Link
@@ -174,27 +189,26 @@ export default function DashboardPage() {
             <RouteNetworkMap
               warehouses={warehouses}
               shipments={shipments}
-              hideLiveCoordinates={false}
+              hideLiveCoordinates={user.role === 'warehouse_operator'}
             />
           </Card>
         )}
 
-        {/* Primary Chart (2/3) + Attention Queue (1/3) */}
-        {isStaffOps && stats && (
+        {isStaffOps && stats && stats.trend && (
           <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-            <Card title="Weekly delivery activity" subtitle="Completed vs delayed deliveries across the last 7 days">
+            <Card title="7-day delivery summary" subtitle="Deliveries finished on time compared with delayed orders">
               <div className="h-[280px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={stats.trend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
                     <CartesianGrid stroke="rgba(28, 25, 23, 0.08)" vertical={false} />
                     <XAxis
                       dataKey="day"
-                      tick={{ fill: '#78716C', fontSize: 12 }}
+                      tick={{ fill: '#635D58', fontSize: 12 }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis
-                      tick={{ fill: '#78716C', fontSize: 12 }}
+                      tick={{ fill: '#635D58', fontSize: 12 }}
                       axisLine={false}
                       tickLine={false}
                       allowDecimals={false}
@@ -216,7 +230,7 @@ export default function DashboardPage() {
 
             <Card
               title="Needs attention"
-              subtitle="Delayed orders and unassigned shipments"
+              subtitle="Delayed orders and packages waiting for a driver"
               action={
                 <Link href="/shipments" className="text-[12px] font-medium text-accent hover:underline">
                   View all
@@ -224,7 +238,7 @@ export default function DashboardPage() {
               }
             >
               {attentionList.length === 0 ? (
-                <p className="text-[13px] text-ink-secondary">Everything is on schedule.</p>
+                <p className="text-[13px] text-ink-secondary">Everything is running on schedule.</p>
               ) : (
                 <ul className="divide-y divide-ink/[0.08]">
                   {attentionList.slice(0, 6).map((s) => (
@@ -245,14 +259,15 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Recent Shipments Table */}
         <Card
           title="Recent shipments"
-          subtitle="Live delivery status across active orders"
+          subtitle="Latest status for orders you are allowed to view"
           action={
-            <Link href="/shipments" className="text-[13px] font-medium text-accent hover:underline">
-              Open full list
-            </Link>
+            user.role !== 'driver' && user.role !== 'warehouse_operator' ? (
+              <Link href="/shipments" className="text-[13px] font-medium text-accent hover:underline">
+                Open full list
+              </Link>
+            ) : undefined
           }
         >
           <div className="overflow-x-auto">
@@ -263,7 +278,7 @@ export default function DashboardPage() {
                   <th className="pb-2.5 font-medium">Origin</th>
                   <th className="pb-2.5 font-medium">Destination</th>
                   <th className="pb-2.5 font-medium">Driver & truck</th>
-                  <th className="pb-2.5 font-medium">ETA</th>
+                  <th className="pb-2.5 font-medium">Expected arrival</th>
                   <th className="pb-2.5 font-medium">Status</th>
                 </tr>
               </thead>
@@ -274,7 +289,7 @@ export default function DashboardPage() {
                     <td className="py-2.5 font-mono text-[12px] text-ink-secondary">{s.origin_warehouse_code}</td>
                     <td className="py-2.5 text-ink">{s.destination_city}</td>
                     <td className="py-2.5 text-ink-secondary">
-                      {s.driver_name ? `${s.driver_name} (${s.vehicle_label})` : 'Waiting for assignment'}
+                      {s.driver_name ? `${s.driver_name} (${s.vehicle_label})` : 'Waiting for driver'}
                     </td>
                     <td className="py-2.5 font-mono text-[12px] text-ink-secondary tabular-nums">
                       {formatDateTime(s.eta_at || s.promised_at)}
