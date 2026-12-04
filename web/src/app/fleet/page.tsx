@@ -259,7 +259,7 @@ export default function FleetPage() {
                       <td className="py-2.5 font-medium text-ink">{v.label}</td>
                       <td className="py-2.5 font-mono text-[12px] text-ink-secondary">{v.plate_number}</td>
                       <td className="py-2.5 font-mono text-[12px] text-ink-secondary tabular-nums">
-                        {v.capacity_kg} kg · {v.capacity_m3} m3
+                        {v.capacity_kg} kg · {v.capacity_m3} m³
                       </td>
                       <td className="py-2.5 font-mono text-[12px] text-ink-secondary">{v.warehouse_code ?? '—'}</td>
                       <td className="py-2.5 font-mono text-[12px] text-ink-secondary tabular-nums">
