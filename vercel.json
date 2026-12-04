@@ -1,15 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "installCommand": "npm --prefix backend install && npm --prefix web install",
+  "installCommand": "npm install --no-audit --no-fund && npm --prefix backend install && npm --prefix web install",
   "buildCommand": "npm --prefix backend run build && npm --prefix web run build",
   "outputDirectory": "web/.next",
   "functions": {
     "api/py/index.py": {
       "runtime": "@vercel/python@4.5.0",
-      "maxDuration": 30
-    },
-    "web/src/app/api/[[...route]]/route.ts": {
       "maxDuration": 30
     }
   },
