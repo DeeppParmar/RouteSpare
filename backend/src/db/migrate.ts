@@ -40,7 +40,7 @@ export async function runMigrations(): Promise<string[]> {
 
   for (const file of files) {
     const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-    const checksum = sha256Hex(sql);
+    const checksum = sha256Hex(sql.replace(/\r\n/g, '\n'));
     const existing = applied.get(file);
 
     if (existing) {

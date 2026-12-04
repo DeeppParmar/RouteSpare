@@ -8,8 +8,9 @@
    - `api/py/index.py`: deploys Python 3 FastAPI service at `/api/py/*` via `@vercel/python@4.5.0`.
    - `web/src/app/api/[[...route]]/route.ts`: serves Express `/api/v1/*` and Swagger `/api/v1/docs`.
 3. Set Environment Variables in Vercel Project Settings:
-   - `DATABASE_URL`: Managed PostgreSQL connection string (e.g., Neon or Supabase pooled URL with SSL).
+   - `DATABASE_URL`: Supabase **Transaction Pooler** PostgreSQL connection string (port `6543`, IPv4-compatible for Vercel serverless — e.g. `postgresql://postgres.kwczhcllphazngerhdmc:[YOUR-DB-PASSWORD]@aws-0-ap-south-1.pooler.supabase.com:6543/postgres`).
    - `JWT_SECRET`, `JWT_REFRESH_SECRET`, `WEBHOOK_SECRET`: 32+ character random secrets.
+   - `NODE_ENV`: `production`.
 4. Verify live health endpoints:
    - `GET https://<domain>/api/v1/health`
    - `GET https://<domain>/api/v1/ready`
