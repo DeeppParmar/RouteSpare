@@ -1,20 +1,66 @@
 export type UserRole = 'dispatcher' | 'driver' | 'warehouse_operator' | 'customer' | 'fleet_admin';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  dispatcher: 'Dispatcher',
-  driver: 'Driver',
-  warehouse_operator: 'Warehouse Team',
-  customer: 'Customer',
   fleet_admin: 'Fleet Manager',
+  dispatcher: 'Dispatcher',
+  warehouse_operator: 'Warehouse Team',
+  driver: 'Driver',
+  customer: 'Customer',
+};
+
+export const ROLE_TIERS: Record<UserRole, string> = {
+  fleet_admin: 'Tier 5 · Admin',
+  dispatcher: 'Tier 4 · Operations',
+  warehouse_operator: 'Tier 3 · Hub Floor',
+  driver: 'Tier 2 · Field',
+  customer: 'Tier 1 · External',
 };
 
 export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
-  dispatcher: 'Assign drivers, plan delivery stops, and watch live routes',
-  driver: 'See today’s stops, send location updates, and record delivery proof',
-  warehouse_operator: 'Check shipments in and out of warehouse loading docks',
-  customer: 'Follow package delivery progress and view signed receipts',
-  fleet_admin: 'Manage trucks, vehicle service, drivers, team roles, and alerts',
+  fleet_admin: 'Add trucks, manage service bills, review team roles, and recover failed alerts',
+  dispatcher: 'Create orders, plan delivery stop order, assign drivers, and watch live routes',
+  warehouse_operator: 'Check freight in at warehouse bays and mark outgoing trucks departed',
+  driver: 'View your assigned stops, send location updates, and collect delivery signatures',
+  customer: 'Track your own orders and view signed delivery receipts (GPS history stays private)',
 };
+
+export const ROLE_HIERARCHY_MATRIX: Array<{
+  role: UserRole;
+  tier: string;
+  canAccess: string;
+  restrictedFrom: string;
+}> = [
+  {
+    role: 'fleet_admin',
+    tier: 'Tier 5',
+    canAccess: 'Vehicles, drivers, service billing, team role changes, alert recovery, shipment oversight',
+    restrictedFrom: 'Does not alter live driver POD signatures without assignment',
+  },
+  {
+    role: 'dispatcher',
+    tier: 'Tier 4',
+    canAccess: 'Create/cancel shipments, plan stop order, assign drivers & trucks, view live GPS & alerts',
+    restrictedFrom: 'Cannot add trucks, manage service bills, change team roles, or run warehouse docks',
+  },
+  {
+    role: 'warehouse_operator',
+    tier: 'Tier 3',
+    canAccess: 'Check freight into warehouse docks and mark loaded shipments departed',
+    restrictedFrom: 'Cannot plan routes, assign drivers, edit fleet assets, or view highway GPS history',
+  },
+  {
+    role: 'driver',
+    tier: 'Tier 2',
+    canAccess: 'Assigned stops only: send GPS updates, advance delivery status, capture POD',
+    restrictedFrom: 'Cannot view other drivers’ orders, create shipments, or view fleet billing',
+  },
+  {
+    role: 'customer',
+    tier: 'Tier 1',
+    canAccess: 'Own orders only: milestone timeline, expected arrival, and signed delivery receipt',
+    restrictedFrom: 'Strictly blocked from truck GPS history, driver details, fleet vehicles, and team lists',
+  },
+];
 
 export const STATUS_META: Record<string, { label: string; tone: 'neutral' | 'accent' | 'positive' | 'warning' | 'negative' }> = {
   draft: { label: 'Draft', tone: 'neutral' },

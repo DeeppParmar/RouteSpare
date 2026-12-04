@@ -64,6 +64,10 @@ test.describe('RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & A
     await page.getByText('RS-1001').first().click();
     await expect(page.getByText(/Step-by-step history/i)).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-shipments-inspector.png'), fullPage: true });
+
+    // Strict Tier 4 vs Tier 5 separation: Dispatcher cannot access /fleet
+    await page.goto('/fleet');
+    await expect(page.getByText(/This page is restricted/i)).toBeVisible();
   });
 
   test('Driver flow: stops, GPS update, and strict role guard blocks /fleet', async ({ page }) => {
@@ -103,8 +107,17 @@ test.describe('RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & A
     await page.waitForURL('**/fleet');
     await dismissGuideIfOpen(page);
     await expect(page.getByRole('heading', { name: 'Fleet & service', exact: true })).toBeVisible();
+    await expect(page.getByText('Total service spend')).toBeVisible();
     await expect(page.getByText('Box Truck 01').first()).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-fleet-service.png'), fullPage: true });
+
+    await page.getByRole('link', { name: 'Alerts & team' }).click();
+    await page.waitForURL('**/operations');
+    await dismissGuideIfOpen(page);
+    await expect(page.getByRole('heading', { name: 'Alerts & team', exact: true })).toBeVisible();
+    await expect(page.getByText('Role hierarchy & access levels')).toBeVisible();
+    await expect(page.getByText('Tier 5')).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-role-hierarchy.png'), fullPage: true });
 
     await page.getByRole('link', { name: 'Overview' }).click();
     await page.waitForURL('**/dashboard');

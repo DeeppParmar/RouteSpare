@@ -7,7 +7,7 @@ import { Plus, Wrench } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { RoleGuard } from '@/components/RoleGuard';
-import { Card, ErrorBanner, PrimaryButton, SecondaryButton, StatusBadge } from '@/components/UiPrimitives';
+import { Card, ErrorBanner, PrimaryButton, SecondaryButton, StatCard, StatusBadge } from '@/components/UiPrimitives';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatCurrencyCents, formatDateTime } from '@/lib/format';
@@ -25,13 +25,15 @@ export default function FleetPage() {
   const [capM3, setCapM3] = useState('11');
 
   const [maintVehId, setMaintVehId] = useState('');
+  const [maintType, setMaintType] = useState<'routine' | 'inspection' | 'repair' | 'tire_brake'>('routine');
   const [maintDesc, setMaintDesc] = useState('');
+  const [maintCostDollars, setMaintCostDollars] = useState('250');
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   const [confirmState, setConfirmState] = useState<
     | { kind: 'addVehicle' }
-    | { kind: 'startMaint'; vehicleLabel: string }
-    | { kind: 'completeMaint'; id: string; vehicleLabel: string }
+    | { kind: 'startMaint'; vehicleLabel: string; costCents: number; maintType: string }
+    | { kind: 'completeMaint'; id: string; vehicleLabel: string; costCents: number; description: string }
     | null
   >(null);
 
@@ -120,22 +122,25 @@ export default function FleetPage() {
   });
 
   const addMaintMutation = useMutation({
-    mutationFn: () =>
-      apiFetch('/api/v1/fleet/maintenance', {
+    mutationFn: () => {
+      const parsedCostCents = Math.max(0, Math.round((Number(maintCostDollars) || 0) * 100));
+      return apiFetch('/api/v1/fleet/maintenance', {
         method: 'POST',
         body: JSON.stringify({
           vehicleId: maintVehId || vehiclesQuery.data?.data[0]?.id,
-          maintenanceType: 'routine',
+          maintenanceType: maintType,
           description: maintDesc || 'Scheduled safety inspection',
-          costCents: 25000,
+          costCents: parsedCostCents,
           scheduledFor: new Date().toISOString(),
           putVehicleInMaintenance: true,
         }),
-      }),
+      });
+    },
     onSuccess: () => {
       setConfirmState(null);
       setErrMsg(null);
       setMaintDesc('');
+      setMaintCostDollars('250');
       void queryClient.invalidateQueries({ queryKey: ['fleet-vehicles'] });
       void queryClient.invalidateQueries({ queryKey: ['fleet-maintenance'] });
     },
@@ -146,7 +151,11 @@ export default function FleetPage() {
   });
 
   const completeMaintMutation = useMutation({
-    mutationFn: (id: string) => apiFetch(`/api/v1/fleet/maintenance/${id}/complete`, { method: 'PATCH', body: JSON.stringify({}) }),
+    mutationFn: ({ id, costCents }: { id: string; costCents: number }) =>
+      apiFetch(`/api/v1/fleet/maintenance/${id}/complete`, {
+        method: 'PATCH',
+        body: JSON.stringify({ costCents }),
+      }),
     onSuccess: () => {
       setConfirmState(null);
       setErrMsg(null);
@@ -163,26 +172,51 @@ export default function FleetPage() {
 
   const isAdmin = user.role === 'fleet_admin';
   const vehicles = vehiclesQuery.data?.data ?? [];
+  const maintenanceList = maintenanceQuery.data?.data ?? [];
   const chosenMaintVeh = vehicles.find((v) => v.id === (maintVehId || vehicles[0]?.id))?.label ?? 'this vehicle';
+  const totalBillingCents = maintenanceList.reduce((acc, m) => acc + (m.cost_cents ?? 0), 0);
+  const openMaintList = maintenanceList.filter((m) => m.status !== 'completed');
+  const openBillingCents = openMaintList.reduce((acc, m) => acc + (m.cost_cents ?? 0), 0);
+  const completedMaintList = maintenanceList.filter((m) => m.status === 'completed');
+  const settledBillingCents = completedMaintList.reduce((acc, m) => acc + (m.cost_cents ?? 0), 0);
 
   return (
     <AppShell
       title="Fleet & service"
-      subtitle="Keep track of trucks, weight limits, drivers, and repair tickets"
+      subtitle="Manage vehicles, driver roster, and repair billing (Fleet Manager only)"
       guide={{
         sectionKey: 'fleet_service',
         title: 'How Fleet & Service works',
-        summary: 'Monitor all vehicles and drivers, and take trucks out of service when they need repairs.',
+        summary: 'Add fleet vehicles, log garage service bills, and control when trucks can return to active routes.',
         steps: [
-          'Check the Vehicles table to see which trucks are Available, On route, or In service.',
-          'Use "Put in service" under Maintenance to block a truck from getting new deliveries until repairs finish.',
-          'Fleet Managers can add new vehicles or click "Mark done" to return a repaired truck to active duty.',
+          'Check the Service billing summary at the top to track open repair bills against settled maintenance costs.',
+          'Use "Put in service" with a service type and cost ($) to take a vehicle off the road and log its repair bill.',
+          'Click "Mark done" to confirm the final service bill and make the truck Available for dispatch again.',
         ],
       }}
     >
-      <RoleGuard allowedRoles={['fleet_admin', 'dispatcher']}>
+      <RoleGuard allowedRoles={['fleet_admin']}>
         <div className="space-y-6">
           {errMsg && <ErrorBanner message={errMsg} />}
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard
+              label="Total service spend"
+              value={formatCurrencyCents(totalBillingCents)}
+              context={`Across ${maintenanceList.length} logged repair bills`}
+            />
+            <StatCard
+              label="Open repair bills"
+              value={formatCurrencyCents(openBillingCents)}
+              context={`${openMaintList.length} truck(s) currently in service`}
+              emphasis={openBillingCents > 0}
+            />
+            <StatCard
+              label="Settled & completed"
+              value={formatCurrencyCents(settledBillingCents)}
+              context={`${completedMaintList.length} finished service ticket(s)`}
+            />
+          </div>
 
           <Card
             title="Vehicles"
@@ -277,21 +311,22 @@ export default function FleetPage() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             <Card
-              title="Maintenance & service tickets"
-              subtitle="Take a vehicle off the road for repair or mark it ready again."
+              title="Service billing & repair tickets"
+              subtitle="Log repair costs, take a truck off the road, or confirm payment to return it."
             >
               <form
-                className="mb-4 flex flex-wrap items-center gap-2.5 rounded-[10px] border hairline bg-paper p-3.5"
+                className="mb-4 grid gap-2.5 rounded-[10px] border hairline bg-paper p-3.5 sm:grid-cols-12"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  setConfirmState({ kind: 'startMaint', vehicleLabel: chosenMaintVeh });
+                  const costCents = Math.max(0, Math.round((Number(maintCostDollars) || 0) * 100));
+                  setConfirmState({ kind: 'startMaint', vehicleLabel: chosenMaintVeh, costCents, maintType });
                 }}
               >
                 <select
                   aria-label="Vehicle for maintenance"
                   value={maintVehId || vehicles[0]?.id || ''}
                   onChange={(e) => setMaintVehId(e.target.value)}
-                  className="h-9 min-w-[140px] flex-1 rounded-[8px] border hairline bg-surface px-2.5 text-[13px]"
+                  className="h-9 rounded-[8px] border hairline bg-surface px-2.5 text-[13px] sm:col-span-4"
                 >
                   {vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -299,39 +334,74 @@ export default function FleetPage() {
                     </option>
                   ))}
                 </select>
+                <select
+                  aria-label="Service type"
+                  value={maintType}
+                  onChange={(e) => setMaintType(e.target.value as 'routine' | 'inspection' | 'repair' | 'tire_brake')}
+                  className="h-9 rounded-[8px] border hairline bg-surface px-2.5 text-[13px] sm:col-span-4"
+                >
+                  <option value="routine">Routine service</option>
+                  <option value="inspection">Safety inspection</option>
+                  <option value="repair">Engine / body repair</option>
+                  <option value="tire_brake">Tires &amp; brakes</option>
+                </select>
+                <label className="relative flex items-center sm:col-span-4">
+                  <span className="pointer-events-none absolute left-2.5 font-mono text-[12px] text-ink-muted">$</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    required
+                    aria-label="Service bill cost in dollars"
+                    value={maintCostDollars}
+                    onChange={(e) => setMaintCostDollars(e.target.value)}
+                    placeholder="250"
+                    className="h-9 w-full rounded-[8px] border hairline bg-surface pl-6 pr-2.5 font-mono text-[13px] tabular-nums"
+                  />
+                </label>
                 <input
                   required
                   value={maintDesc}
                   onChange={(e) => setMaintDesc(e.target.value)}
-                  placeholder="Repair note (e.g. Brake check)"
-                  className="h-9 min-w-[170px] flex-[1.3] rounded-[8px] border hairline bg-surface px-3 text-[13px]"
+                  placeholder="Repair note (e.g. Front brake pad replacement)"
+                  className="h-9 rounded-[8px] border hairline bg-surface px-3 text-[13px] sm:col-span-8"
                 />
-                <SecondaryButton type="submit" disabled={addMaintMutation.isPending} className="whitespace-nowrap">
+                <SecondaryButton type="submit" disabled={addMaintMutation.isPending} className="whitespace-nowrap sm:col-span-4 justify-center">
                   <Wrench className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Put in service
                 </SecondaryButton>
-                <p className="w-full text-[11px] text-ink-muted">
-                  Putting a truck in service blocks new assignments until repairs are marked done.
+                <p className="text-[11px] text-ink-muted sm:col-span-12">
+                  Confirming logs this service bill and blocks the truck from new dispatches until settled.
                 </p>
               </form>
 
               <ul className="divide-y divide-ink/[0.07] text-[13px]">
-                {(maintenanceQuery.data?.data ?? []).map((m) => (
+                {maintenanceList.map((m) => (
                   <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                     <div>
                       <p className="font-medium text-ink">
                         {m.vehicle_label} · <span className="font-mono text-[12px] text-ink-muted">{m.plate_number}</span>
                       </p>
-                      <p className="text-[12px] text-ink-secondary">{m.description}</p>
+                      <p className="text-[12px] text-ink-secondary">
+                        <span className="capitalize">{m.maintenance_type.replace('_', ' & ')}</span>: {m.description}
+                      </p>
                       <p className="font-mono text-[11px] text-ink-muted tabular-nums">
-                        {formatCurrencyCents(m.cost_cents)} · {formatDateTime(m.scheduled_for)}
+                        Bill {formatCurrencyCents(m.cost_cents)} · {formatDateTime(m.scheduled_for)}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge status={m.status} />
                       {isAdmin && m.status !== 'completed' && (
                         <SecondaryButton
-                          onClick={() => setConfirmState({ kind: 'completeMaint', id: m.id, vehicleLabel: m.vehicle_label })}
+                          onClick={() =>
+                            setConfirmState({
+                              kind: 'completeMaint',
+                              id: m.id,
+                              vehicleLabel: m.vehicle_label,
+                              costCents: m.cost_cents,
+                              description: m.description,
+                            })
+                          }
                         >
                           Mark done
                         </SecondaryButton>
@@ -368,32 +438,34 @@ export default function FleetPage() {
             confirmState?.kind === 'addVehicle'
               ? `Add vehicle "${label}"?`
               : confirmState?.kind === 'startMaint'
-                ? `Take ${confirmState.vehicleLabel} off the road?`
+                ? `Log ${formatCurrencyCents(confirmState.costCents)} service bill for ${confirmState.vehicleLabel}?`
                 : confirmState?.kind === 'completeMaint'
-                  ? `Return ${confirmState.vehicleLabel} to active service?`
+                  ? `Settle ${formatCurrencyCents(confirmState.costCents)} bill and clear ${confirmState.vehicleLabel}?`
                   : ''
           }
           message={
             confirmState?.kind === 'addVehicle'
               ? `Registers ${label} (${plate}, ${capKg} kg max load) into the active fleet.`
               : confirmState?.kind === 'startMaint'
-                ? `${confirmState.vehicleLabel} will be marked In service and blocked from new dispatch routes.`
+                ? `${confirmState.vehicleLabel} will be marked In service (${confirmState.maintType.replace('_', ' & ')}, ${formatCurrencyCents(confirmState.costCents)} bill) and blocked from new dispatch routes.`
                 : confirmState?.kind === 'completeMaint'
-                  ? `Completes the service ticket and marks ${confirmState.vehicleLabel} Available for dispatch again.`
+                  ? `Finalizes the ${formatCurrencyCents(confirmState.costCents)} repair bill ("${confirmState.description}") and marks ${confirmState.vehicleLabel} Available for dispatch again.`
                   : ''
           }
           confirmLabel={
             confirmState?.kind === 'addVehicle'
               ? 'Yes, add vehicle'
               : confirmState?.kind === 'startMaint'
-                ? 'Yes, put in service'
-                : 'Yes, mark available'
+                ? 'Yes, log bill & put in service'
+                : 'Yes, settle bill & mark available'
           }
           onCancel={() => setConfirmState(null)}
           onConfirm={() => {
             if (confirmState?.kind === 'addVehicle') addVehMutation.mutate();
             else if (confirmState?.kind === 'startMaint') addMaintMutation.mutate();
-            else if (confirmState?.kind === 'completeMaint') completeMaintMutation.mutate(confirmState.id);
+            else if (confirmState?.kind === 'completeMaint') {
+              completeMaintMutation.mutate({ id: confirmState.id, costCents: confirmState.costCents });
+            }
           }}
         />
       </RoleGuard>

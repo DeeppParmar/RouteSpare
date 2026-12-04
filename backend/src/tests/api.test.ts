@@ -107,6 +107,18 @@ describe('RouteSphere API — Core, Security, Concurrency, and Tracking Invarian
       .set('Authorization', `Bearer ${disp.accessToken}`)
       .send({ role: 'fleet_admin' });
     assert.equal(dispPromote.status, 403);
+
+    const dispMaint = await request(app)
+      .post('/api/v1/fleet/maintenance')
+      .set('Authorization', `Bearer ${disp.accessToken}`)
+      .send({
+        vehicleId: IDS.vehVan2,
+        maintenanceType: 'routine',
+        description: 'Unauthorized dispatcher service',
+        costCents: 10000,
+        scheduledFor: new Date().toISOString(),
+      });
+    assert.equal(dispMaint.status, 403);
   });
 
   it('prevents concurrent double-assignment of the same shipment and blocks vehicles in maintenance', async () => {

@@ -15,4 +15,4 @@ tests/test_py_service.py::test_gps_impossible_coordinates_and_teleportation PASS
 tests/test_py_service.py::test_out_of_order_and_duplicate_gps_projection PASSED [ 83%]
 tests/test_py_service.py::test_eta_and_fleet_analytics PASSED            [100%]
 
-============================== 6 passed in 0.60s ==============================
+============================== 6 passed in 0.55s ==============================

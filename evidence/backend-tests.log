@@ -11,49 +11,49 @@ TAP version 13
     # Subtest: health and readiness endpoints return ok
     ok 1 - health and readiness endpoints return ok
       ---
-      duration_ms: 34.3269
+      duration_ms: 35.9354
       type: 'test'
       ...
     # Subtest: auth refresh rotates token and revokes reused old tokens
     ok 2 - auth refresh rotates token and revokes reused old tokens
       ---
-      duration_ms: 105.8374
+      duration_ms: 106.9701
       type: 'test'
       ...
     # Subtest: enforces customer location privacy and driver assignment isolation
     ok 3 - enforces customer location privacy and driver assignment isolation
       ---
-      duration_ms: 247.8016
+      duration_ms: 308.173
       type: 'test'
       ...
     # Subtest: prevents concurrent double-assignment of the same shipment and blocks vehicles in maintenance
     ok 4 - prevents concurrent double-assignment of the same shipment and blocks vehicles in maintenance
       ---
-      duration_ms: 87.058
+      duration_ms: 103.8284
       type: 'test'
       ...
     # Subtest: rejects route capacity overflow and invalid status transitions cleanly
     ok 5 - rejects route capacity overflow and invalid status transitions cleanly
       ---
-      duration_ms: 70.8596
+      duration_ms: 81.6098
       type: 'test'
       ...
     # Subtest: handles duplicate, out-of-order, and impossible GPS events while preserving trustworthy latest position
     ok 6 - handles duplicate, out-of-order, and impossible GPS events while preserving trustworthy latest position
       ---
-      duration_ms: 161.1067
+      duration_ms: 187.856
       type: 'test'
       ...
     # Subtest: verifies HMAC webhooks and handles notification outages with dead-letter retry recovery
     ok 7 - verifies HMAC webhooks and handles notification outages with dead-letter retry recovery
       ---
-      duration_ms: 122.2159
+      duration_ms: 135.2374
       type: 'test'
       ...
     1..7
 ok 1 - RouteSphere API — Core, Security, Concurrency, and Tracking Invariants
   ---
-  duration_ms: 1869.994
+  duration_ms: 2240.3273
   type: 'suite'
   ...
 1..1
@@ -64,4 +64,4 @@ ok 1 - RouteSphere API — Core, Security, Concurrency, and Tracking Invariants
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 2479.9581
+# duration_ms 2984.8061

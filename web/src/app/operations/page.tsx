@@ -10,7 +10,7 @@ import { RoleGuard } from '@/components/RoleGuard';
 import { Card, ErrorBanner, PrimaryButton, SecondaryButton, StatusBadge } from '@/components/UiPrimitives';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatDateTime, ROLE_LABELS, type UserRole } from '@/lib/format';
+import { formatDateTime, ROLE_HIERARCHY_MATRIX, ROLE_LABELS, ROLE_TIERS, type UserRole } from '@/lib/format';
 
 export default function OperationsPage() {
   const { user, loading } = useAuth();
@@ -198,6 +198,39 @@ export default function OperationsPage() {
               </ul>
             </Card>
           </div>
+
+          {isAdmin && (
+            <Card
+              title="Role hierarchy & access levels"
+              subtitle="Clear 5-tier permissions from Admin down to Customer with zero overlapping authority."
+            >
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b hairline text-[12px] text-ink-muted">
+                      <th className="pb-2.5 pr-4 font-medium">Level & role</th>
+                      <th className="pb-2.5 pr-4 font-medium">Can access</th>
+                      <th className="pb-2.5 font-medium">Restricted from</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ink/[0.07]">
+                    {ROLE_HIERARCHY_MATRIX.map((row) => (
+                      <tr key={row.role}>
+                        <td className="py-2.5 pr-4 align-top whitespace-nowrap">
+                          <span className="inline-block rounded-full border hairline bg-paper px-2 py-0.5 font-mono text-[11px] font-medium text-ink-secondary">
+                            {ROLE_TIERS[row.role]}
+                          </span>
+                          <p className="mt-1 font-medium text-ink">{ROLE_LABELS[row.role]}</p>
+                        </td>
+                        <td className="py-2.5 pr-4 align-top text-ink-secondary">{row.canAccess}</td>
+                        <td className="py-2.5 align-top text-ink-muted">{row.restrictedFrom}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
 
           {isAdmin && (
             <Card

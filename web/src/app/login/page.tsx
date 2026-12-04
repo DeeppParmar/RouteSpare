@@ -6,14 +6,14 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, Eye, EyeOff, Route } from 'lucide-react';
 import { PrimaryButton } from '@/components/UiPrimitives';
 import { useAuth } from '@/lib/auth';
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, type UserRole } from '@/lib/format';
+import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_TIERS, type UserRole } from '@/lib/format';
 
 const DEMO_ACCOUNTS: Array<{ email: string; name: string; role: UserRole; defaultRoute: string }> = [
-  { email: 'dispatcher@routesphere.local', name: 'Maya Chen', role: 'dispatcher', defaultRoute: '/dashboard' },
-  { email: 'driver@routesphere.local', name: 'Marcus Vance', role: 'driver', defaultRoute: '/driver' },
-  { email: 'warehouse@routesphere.local', name: 'Devon Brooks', role: 'warehouse_operator', defaultRoute: '/warehouse' },
-  { email: 'customer@routesphere.local', name: 'Priya Nair', role: 'customer', defaultRoute: '/track' },
   { email: 'admin@routesphere.local', name: 'Alex Rivera', role: 'fleet_admin', defaultRoute: '/fleet' },
+  { email: 'dispatcher@routesphere.local', name: 'Maya Chen', role: 'dispatcher', defaultRoute: '/dashboard' },
+  { email: 'warehouse@routesphere.local', name: 'Devon Brooks', role: 'warehouse_operator', defaultRoute: '/warehouse' },
+  { email: 'driver@routesphere.local', name: 'Marcus Vance', role: 'driver', defaultRoute: '/driver' },
+  { email: 'customer@routesphere.local', name: 'Priya Nair', role: 'customer', defaultRoute: '/track' },
 ];
 
 export default function LoginPage() {
@@ -56,19 +56,19 @@ export default function LoginPage() {
         </Link>
       </header>
 
-      <main className="mx-auto grid max-w-[1120px] gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
+      <main className="mx-auto grid max-w-[1120px] gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
         <section className="space-y-6">
           <div>
             <h1 className="text-[34px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
-              Simple delivery tracking and dispatch for every person on your team
+              Simple delivery tracking and dispatch for every role in your fleet
             </h1>
             <p className="mt-3 max-w-[54ch] text-[15px] leading-[1.6] text-ink-secondary">
-              Choose a role below to step straight into its workspace. Each role only sees the tools and customer details meant for its job.
+              Each role sits on a clear permission tier from Tier 1 (Customer) up to Tier 5 (Fleet Manager). Pick any role card below to preview its workspace.
             </p>
           </div>
 
           <div className="space-y-2.5">
-            <p className="text-[13px] font-medium text-ink-secondary">Pick a role to try</p>
+            <p className="text-[13px] font-medium text-ink-secondary">Pick a role tier to open</p>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {DEMO_ACCOUNTS.map((acct) => (
                 <button
@@ -81,8 +81,11 @@ export default function LoginPage() {
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[15px] font-medium text-ink">{ROLE_LABELS[acct.role]}</span>
-                      <span className="text-[12px] text-ink-muted">{acct.name}</span>
+                      <span className="rounded-[5px] border hairline bg-paper px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
+                        {ROLE_TIERS[acct.role]}
+                      </span>
                     </div>
+                    <p className="mt-1 text-[12px] text-ink-muted">{acct.name}</p>
                     <p className="mt-1.5 text-[13px] leading-[1.45] text-ink-secondary">
                       {ROLE_DESCRIPTIONS[acct.role]}
                     </p>

@@ -30,13 +30,13 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: Compass, roles: ['dispatcher', 'driver', 'warehouse_operator', 'customer', 'fleet_admin'] },
-  { href: '/shipments', label: 'Shipments', icon: Package, roles: ['dispatcher', 'customer', 'fleet_admin'] },
-  { href: '/routes', label: 'Route planner', icon: Route, roles: ['dispatcher', 'fleet_admin'] },
+  { href: '/shipments', label: 'Shipments', icon: Package, roles: ['dispatcher', 'customer'] },
+  { href: '/routes', label: 'Route planner', icon: Route, roles: ['dispatcher'] },
   { href: '/driver', label: 'Driver stops', icon: MapPin, roles: ['driver'] },
-  { href: '/warehouse', label: 'Warehouse dock', icon: Warehouse, roles: ['warehouse_operator', 'dispatcher', 'fleet_admin'] },
-  { href: '/fleet', label: 'Fleet & service', icon: Truck, roles: ['fleet_admin', 'dispatcher'] },
+  { href: '/warehouse', label: 'Warehouse dock', icon: Warehouse, roles: ['warehouse_operator'] },
+  { href: '/fleet', label: 'Fleet & service', icon: Truck, roles: ['fleet_admin'] },
   { href: '/operations', label: 'Alerts & team', icon: Activity, roles: ['fleet_admin', 'dispatcher'] },
-  { href: '/track', label: 'Package lookup', icon: BookOpen, roles: ['customer', 'dispatcher', 'fleet_admin'] },
+  { href: '/track', label: 'Package lookup', icon: BookOpen, roles: ['customer', 'dispatcher'] },
 ];
 
 export function AppShell({

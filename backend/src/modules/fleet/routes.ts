@@ -105,7 +105,7 @@ fleetRouter.get('/drivers', requireAuth, requireRole('dispatcher', 'fleet_admin'
   }
 });
 
-fleetRouter.get('/maintenance', requireAuth, requireRole('fleet_admin', 'dispatcher'), async (req, res, next) => {
+fleetRouter.get('/maintenance', requireAuth, requireRole('fleet_admin'), async (req, res, next) => {
   try {
     const rows = await query(
       `SELECT m.*, v.label AS vehicle_label, v.plate_number, v.status AS vehicle_status
@@ -119,7 +119,7 @@ fleetRouter.get('/maintenance', requireAuth, requireRole('fleet_admin', 'dispatc
   }
 });
 
-fleetRouter.post('/maintenance', requireAuth, requireRole('fleet_admin', 'dispatcher'), async (req, res, next) => {
+fleetRouter.post('/maintenance', requireAuth, requireRole('fleet_admin'), async (req, res, next) => {
   try {
     const body = maintenanceSchema.parse(req.body);
     const created = await withTransaction(async (db) => {
@@ -163,6 +163,7 @@ fleetRouter.post('/maintenance', requireAuth, requireRole('fleet_admin', 'dispat
 
 fleetRouter.patch('/maintenance/:id/complete', requireAuth, requireRole('fleet_admin'), async (req, res, next) => {
   try {
+    const body = z.object({ costCents: z.number().int().min(0).optional() }).parse(req.body ?? {});
     const updated = await withTransaction(async (db) => {
       const mRes = await db.query<{ id: string; vehicle_id: string; status: string }>(
         `SELECT id, vehicle_id, status FROM maintenance_records WHERE id = $1 FOR UPDATE`,
@@ -175,8 +176,10 @@ fleetRouter.patch('/maintenance/:id/complete', requireAuth, requireRole('fleet_a
       }
 
       const rec = await db.query<Record<string, unknown>>(
-        `UPDATE maintenance_records SET status = 'completed', completed_at = NOW() WHERE id = $1 RETURNING *`,
-        [m.id]
+        `UPDATE maintenance_records
+         SET status = 'completed', cost_cents = COALESCE($2, cost_cents), completed_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [m.id, body.costCents ?? null]
       );
       await db.query(
         `UPDATE vehicles SET status = 'available', updated_at = NOW() WHERE id = $1 AND status = 'in_maintenance'`,
