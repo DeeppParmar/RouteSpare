@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../app.js';
-import { closeDb, ensureDbReady } from '../db/pool.js';
+import { buildPgPoolConfig, closeDb, ensureDbReady } from '../db/pool.js';
 import { IDS } from '../db/seed.js';
 import { signWebhookPayload } from '../utils/crypto.js';
 
@@ -364,5 +364,17 @@ describe('RouteSphere API — Core, Security, Concurrency, and Tracking Invarian
       .set('Authorization', `Bearer ${disp.accessToken}`);
     assert.equal(shipAfterPatch.body.data.shipment.vehicle_id, IDS.vehVan2);
     assert.equal(shipAfterPatch.body.data.shipment.driver_id, IDS.driver2);
+  });
+
+  it('parses PostgreSQL connection URLs cleanly even with unencoded special characters in password', () => {
+    const cfg = buildPgPoolConfig(
+      'postgresql://postgres.kwczhcllphazngerhdmc:My#Pass@2026%!?@aws-0-ap-south-1.pooler.supabase.com:6543/postgres',
+      5
+    );
+    assert.equal(cfg.host, 'aws-0-ap-south-1.pooler.supabase.com');
+    assert.equal(cfg.port, 6543);
+    assert.equal(cfg.user, 'postgres.kwczhcllphazngerhdmc');
+    assert.equal(cfg.password, 'My#Pass@2026%!?');
+    assert.equal(cfg.database, 'postgres');
   });
 });

@@ -27,15 +27,60 @@ function resolvePgliteDir(): string | undefined {
   return path.join(root, '.local-pglite');
 }
 
+/** Parses PostgreSQL URLs safely even when passwords contain unencoded @, #, ?, /, or %. */
+export function buildPgPoolConfig(connectionUrl: string, max: number): pg.PoolConfig {
+  const trimmed = connectionUrl.trim();
+  const match = trimmed.match(/^(postgres(?:ql)?):\/\/(.+)$/i);
+  if (match) {
+    const rest = match[2];
+    const atIdx = rest.lastIndexOf('@');
+    if (atIdx !== -1) {
+      const creds = rest.slice(0, atIdx);
+      const hostAndPath = rest.slice(atIdx + 1);
+      const colonIdx = creds.indexOf(':');
+      if (colonIdx !== -1) {
+        const rawUser = creds.slice(0, colonIdx);
+        const rawPassword = creds.slice(colonIdx + 1);
+        const slashIdx = hostAndPath.indexOf('/');
+        const hostPort = slashIdx === -1 ? hostAndPath : hostAndPath.slice(0, slashIdx);
+        const pathAndQuery = slashIdx === -1 ? 'postgres' : hostAndPath.slice(slashIdx + 1);
+        const qIdx = pathAndQuery.indexOf('?');
+        const dbName = (qIdx === -1 ? pathAndQuery : pathAndQuery.slice(0, qIdx)) || 'postgres';
+        const lastColon = hostPort.lastIndexOf(':');
+        const host = lastColon === -1 ? hostPort : hostPort.slice(0, lastColon);
+        const port = lastColon === -1 ? 5432 : Number(hostPort.slice(lastColon + 1)) || 5432;
+        const safeDecode = (val: string) => {
+          try {
+            return decodeURIComponent(val);
+          } catch {
+            return val;
+          }
+        };
+        const useSsl = host !== 'localhost' && host !== '127.0.0.1';
+        return {
+          host,
+          port,
+          user: safeDecode(rawUser),
+          password: safeDecode(rawPassword),
+          database: dbName,
+          max,
+          ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+        };
+      }
+    }
+  }
+  const useSsl = !trimmed.includes('localhost') && !trimmed.includes('127.0.0.1');
+  return {
+    connectionString: trimmed,
+    max,
+    ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+  };
+}
+
 async function getRawClient(): Promise<{ kind: 'pg'; pool: pg.Pool } | { kind: 'pglite'; db: PGlite }> {
   if (env.databaseUrl) {
     if (!pgPool) {
-      const useSsl = !env.databaseUrl.includes('localhost') && !env.databaseUrl.includes('127.0.0.1');
-      pgPool = new pg.Pool({
-        connectionString: env.databaseUrl,
-        max: env.isVercel ? 5 : 20,
-        ssl: useSsl ? { rejectUnauthorized: false } : undefined,
-      });
+      pgPool = new pg.Pool(buildPgPoolConfig(env.databaseUrl, env.isVercel ? 5 : 20));
     }
     return { kind: 'pg', pool: pgPool };
   }
