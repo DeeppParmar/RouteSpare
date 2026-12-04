@@ -1,5 +1,13 @@
 export type UserRole = 'dispatcher' | 'driver' | 'warehouse_operator' | 'customer' | 'fleet_admin';
 
+export const HOME_BY_ROLE: Record<UserRole, string> = {
+  fleet_admin: '/fleet',
+  dispatcher: '/dashboard',
+  warehouse_operator: '/warehouse',
+  driver: '/driver',
+  customer: '/track',
+};
+
 export const ROLE_LABELS: Record<UserRole, string> = {
   fleet_admin: 'Fleet Manager',
   dispatcher: 'Dispatcher',
@@ -33,8 +41,8 @@ export const ROLE_HIERARCHY_MATRIX: Array<{
   {
     role: 'fleet_admin',
     tier: 'Tier 5',
-    canAccess: 'Vehicles, drivers, service billing, team role changes, alert recovery, shipment oversight',
-    restrictedFrom: 'Does not alter live driver POD signatures without assignment',
+    canAccess: 'Vehicles, drivers, service billing, team role changes, and dead-letter alert recovery',
+    restrictedFrom: 'Does not dispatch dispatcher routes or alter live driver POD signatures',
   },
   {
     role: 'dispatcher',

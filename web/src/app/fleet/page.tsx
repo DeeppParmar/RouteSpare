@@ -197,16 +197,20 @@ export default function FleetPage() {
     <AppShell
       title="Fleet & service"
       subtitle="Manage vehicles, driver roster, and repair billing (Fleet Manager only)"
-      guide={{
-        sectionKey: 'fleet_service',
-        title: 'How Fleet & Service works',
-        summary: 'Add fleet vehicles, log garage service bills, and control when trucks can return to active routes.',
-        steps: [
-          'Check the Service billing summary at the top to track open repair bills against settled maintenance costs.',
-          'Use "Put in service" with a service type and cost ($) to take a vehicle off the road and log its repair bill.',
-          'Click "Mark done" to confirm the final service bill and make the truck Available for dispatch again.',
-        ],
-      }}
+      guide={
+        isAdmin
+          ? {
+              sectionKey: 'fleet_service',
+              title: 'How Fleet & Service works',
+              summary: 'Add fleet vehicles, log garage service bills, and control when trucks can return to active routes.',
+              steps: [
+                'Check the Service billing summary at the top to track open repair bills against settled maintenance costs.',
+                'Use "Put in service" with a service type and cost ($) to take a vehicle off the road and log its repair bill.',
+                'Click "Mark done" to confirm the final service bill and make the truck Available for dispatch again.',
+              ],
+            }
+          : undefined
+      }
     >
       <RoleGuard allowedRoles={['fleet_admin']}>
         <div className="space-y-6">

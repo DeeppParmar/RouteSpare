@@ -8,7 +8,7 @@ import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CopyButton } from '@/components/CopyButton';
 import { RoleGuard } from '@/components/RoleGuard';
-import { Card, EmptyState, ErrorBanner, PrimaryButton, SecondaryButton, StatusBadge } from '@/components/UiPrimitives';
+import { Card, EmptyState, ErrorBanner, PrimaryButton, SecondaryButton, StatCard, StatusBadge } from '@/components/UiPrimitives';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDateTime } from '@/lib/format';
@@ -133,16 +133,20 @@ export default function DriverPage() {
     <AppShell
       title="Driver stops"
       subtitle="Check in your location, update your stop progress, and collect delivery signatures"
-      guide={{
-        sectionKey: 'driver_stops',
-        title: 'How Driver Stops works',
-        summary: 'Only stops assigned directly to you appear here. Update each stop as you drive and confirm when you hand off the package.',
-        steps: [
-          'Click "Send location update" while driving to refresh your truck position and expected arrival time.',
-          'Use the status button ("Mark picked up", "On the road", or "Out for delivery") as your trip moves forward.',
-          'At drop-off, click "Confirm delivery", enter the recipient’s name, and confirm to finish the stop.',
-        ],
-      }}
+      guide={
+        user.role === 'driver'
+          ? {
+              sectionKey: 'driver_stops',
+              title: 'How Driver Stops works',
+              summary: 'Only stops assigned directly to you appear here. Update each stop as you drive and confirm when you hand off the package.',
+              steps: [
+                'Click "Send location update" while driving to refresh your truck position and expected arrival time.',
+                'Use the status button ("Mark picked up", "On the road", or "Out for delivery") as your trip moves forward.',
+                'At drop-off, click "Confirm delivery", enter the recipient’s name, and confirm to finish the stop.',
+              ],
+            }
+          : undefined
+      }
     >
       <RoleGuard allowedRoles={['driver']}>
         <div className="space-y-6">
@@ -154,10 +158,24 @@ export default function DriverPage() {
             </div>
           )}
 
+          <div className="grid gap-4 sm:grid-cols-2">
+            <StatCard
+              label="Stops left today"
+              value={activeStops.length}
+              context={activeStops[0]?.vehicle_label ? `Assigned vehicle: ${activeStops[0].vehicle_label}` : 'Ready for next dispatch'}
+              emphasis={activeStops.length > 0}
+            />
+            <StatCard
+              label="Completed on shift"
+              value={completedStops.length}
+              context="Signed delivery receipts stored"
+            />
+          </div>
+
           {activeStops.length === 0 ? (
             <EmptyState title="No stops assigned to you right now" description="New deliveries will appear here as soon as dispatch sends them." />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-4">
               {activeStops.map((stop) => (
                 <Card
                   key={stop.id}

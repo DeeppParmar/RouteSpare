@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { HOME_BY_ROLE } from '@/lib/format';
 
 export default function HomePage() {
   const { user, loading } = useAuth();
@@ -10,7 +11,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (loading) return;
-    router.replace(user ? '/dashboard' : '/login');
+    router.replace(user ? HOME_BY_ROLE[user.role] : '/login');
   }, [user, loading, router]);
 
   return (

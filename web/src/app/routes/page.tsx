@@ -176,18 +176,22 @@ export default function RoutesPage() {
     <AppShell
       title="Route planner"
       subtitle="Automatically order stops by shortest distance, delivery windows, and truck weight limit"
-      guide={{
-        sectionKey: 'routes',
-        title: 'How Route Planner works',
-        summary: 'Pick a starting warehouse, a truck, a driver, and one or more deliveries. RouteSphere finds the best stop order.',
-        steps: [
-          'Choose the start warehouse, driver, and vehicle on the left.',
-          'Check the shipments you want on this trip, then click "Plan best stop order" to preview distance and times.',
-          'When the stop order looks right, click "Save & dispatch route" and confirm to send it to the driver.',
-        ],
-      }}
+      guide={
+        user.role === 'dispatcher'
+          ? {
+              sectionKey: 'routes',
+              title: 'How Route Planner works',
+              summary: 'Pick a starting warehouse, a truck, a driver, and one or more deliveries. RouteSphere finds the best stop order.',
+              steps: [
+                'Choose the start warehouse, driver, and vehicle on the left.',
+                'Check the shipments you want on this trip, then click "Plan best stop order" to preview distance and times.',
+                'When the stop order looks right, click "Save & dispatch route" and confirm to send it to the driver.',
+              ],
+            }
+          : undefined
+      }
     >
-      <RoleGuard allowedRoles={['dispatcher', 'fleet_admin']}>
+      <RoleGuard allowedRoles={['dispatcher']}>
         <div className="space-y-6">
           {errorMsg && <ErrorBanner message={errorMsg} />}
           {savedBanner && (

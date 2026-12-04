@@ -39,7 +39,7 @@ test.describe('RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & A
     await expect(page.getByRole('button', { name: 'Got it' })).toBeVisible();
     await page.getByRole('button', { name: 'Got it' }).click();
 
-    await expect(page.getByRole('heading', { name: /Dispatcher home/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Dispatch map & console/i })).toBeVisible();
     await expect(page.getByRole('region', { name: /Fleet and shipment route network map/i })).toBeVisible();
 
     await page.getByRole('button', { name: 'Delayed', exact: true }).click();
@@ -143,9 +143,12 @@ test.describe('RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & A
     await expect(page.getByText('Tier 5')).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-role-hierarchy.png'), fullPage: true });
 
-    await page.getByRole('link', { name: 'Overview' }).click();
-    await page.waitForURL('**/dashboard');
-    await dismissGuideIfOpen(page);
+    // Strict interface isolation: Fleet Manager visiting Dispatcher /dashboard sees restricted page
+    await page.goto('/dashboard');
+    await expect(page.getByText(/This page is restricted/i)).toBeVisible();
+    await page.getByRole('link', { name: /Go to my home screen/i }).click();
+    await page.waitForURL('**/fleet');
+
     const axe = await new AxeBuilder({ page }).analyze();
     const serious = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
     assert.equal(serious.length, 0, `Accessibility violations found: ${JSON.stringify(serious)}`);

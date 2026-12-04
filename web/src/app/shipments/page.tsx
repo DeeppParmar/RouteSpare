@@ -241,26 +241,30 @@ export default function ShipmentsPage() {
     <AppShell
       title="Shipments"
       subtitle="Search orders, create new deliveries, and check progress"
-      guide={{
-        sectionKey: `shipments_${user.role}`,
-        title: 'How Shipments works',
-        summary: canManage
-          ? 'Use this screen to create customer orders, assign a driver and truck, and follow every delivery step.'
-          : 'This screen lists your own orders so you can check delivery progress and signed receipts.',
-        steps: canManage
-          ? [
-              'Click "New shipment" at the top right to add a customer delivery.',
-              'Click any row in the table to open its details, timeline, and driver assignment controls on the right.',
-              'Every sensitive change (creating, assigning, or cancelling) asks you to confirm before saving.',
-            ]
-          : [
-              'Use the search box or status menu to find a specific order.',
-              'Click any row to see its full milestone history and signed delivery receipt.',
-              'Click "Copy code" to share a tracking number quickly.',
-            ],
-      }}
+      guide={
+        user.role === 'dispatcher' || user.role === 'customer'
+          ? {
+              sectionKey: `shipments_${user.role}`,
+              title: 'How Shipments works',
+              summary: canManage
+                ? 'Use this screen to create customer orders, assign a driver and truck, and follow every delivery step.'
+                : 'This screen lists your own orders so you can check delivery progress and signed receipts.',
+              steps: canManage
+                ? [
+                    'Click "New shipment" at the top right to add a customer delivery.',
+                    'Click any row in the table to open its details, timeline, and driver assignment controls on the right.',
+                    'Every sensitive change (creating, assigning, or cancelling) asks you to confirm before saving.',
+                  ]
+                : [
+                    'Use the search box or status menu to find a specific order.',
+                    'Click any row to see its full milestone history and signed delivery receipt.',
+                    'Click "Copy code" to share a tracking number quickly.',
+                  ],
+            }
+          : undefined
+      }
     >
-      <RoleGuard allowedRoles={['dispatcher', 'fleet_admin', 'customer']}>
+      <RoleGuard allowedRoles={['dispatcher', 'customer']}>
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">

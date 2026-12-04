@@ -8,7 +8,7 @@ import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CopyButton } from '@/components/CopyButton';
 import { RoleGuard } from '@/components/RoleGuard';
-import { Card, ErrorBanner, PrimaryButton, SecondaryButton, StatusBadge } from '@/components/UiPrimitives';
+import { Card, ErrorBanner, PrimaryButton, SecondaryButton, StatCard, StatusBadge } from '@/components/UiPrimitives';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDateTime } from '@/lib/format';
@@ -88,23 +88,30 @@ export default function WarehousePage() {
     '';
   const allShipments = shipmentsQuery.data?.data ?? [];
   const whShipments = activeWh ? allShipments.filter((s) => s.origin_warehouse_id === activeWh) : allShipments;
+  const activeHubObj = warehouses.find((w) => w.id === activeWh);
+  const stagedCount = whShipments.filter((s) => s.status === 'at_warehouse').length;
+  const inboundCount = whShipments.filter((s) => ['assigned', 'picked_up', 'in_transit'].includes(s.status)).length;
 
   return (
     <AppShell
       title="Warehouse dock"
       subtitle="Check packages into loading bays and confirm when loaded trucks depart"
-      guide={{
-        sectionKey: 'warehouse_dock',
-        title: 'How Warehouse Dock works',
-        summary: 'Pick your warehouse hub at the top to check freight in at the dock or confirm when a truck leaves.',
-        steps: [
-          'Click one of the warehouse hub cards (like MKE-01 or ORD-01) to view loads at that building.',
-          'Click "Arrived at dock" when an inbound truck unloads a shipment at your bay.',
-          'Click "Departed dock" once a staged load is placed onto its outgoing truck and leaves.',
-        ],
-      }}
+      guide={
+        user.role === 'warehouse_operator'
+          ? {
+              sectionKey: 'warehouse_dock',
+              title: 'How Warehouse Dock works',
+              summary: 'Pick your warehouse hub at the top to check freight in at the dock or confirm when a truck leaves.',
+              steps: [
+                'Click one of the warehouse hub cards (like MKE-01 or ORD-01) to view loads at that building.',
+                'Click "Arrived at dock" when an inbound truck unloads a shipment at your bay.',
+                'Click "Departed dock" once a staged load is placed onto its outgoing truck and leaves.',
+              ],
+            }
+          : undefined
+      }
     >
-      <RoleGuard allowedRoles={['warehouse_operator', 'dispatcher', 'fleet_admin']}>
+      <RoleGuard allowedRoles={['warehouse_operator']}>
         <div className="space-y-6">
           {errMsg && <ErrorBanner message={errMsg} />}
           {notice && (
@@ -113,6 +120,25 @@ export default function WarehousePage() {
               {notice}
             </div>
           )}
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard
+              label="Waiting on dock"
+              value={stagedCount}
+              context={`Ready to load at ${activeHubObj?.code ?? 'this hub'}`}
+              emphasis={stagedCount > 0}
+            />
+            <StatCard
+              label="Inbound / active transfers"
+              value={inboundCount}
+              context="Scheduled into or moving from bay"
+            />
+            <StatCard
+              label="Loading bays"
+              value={activeHubObj?.dock_count ?? 0}
+              context={activeHubObj?.name ?? 'Hub docks'}
+            />
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
             {warehouses.map((w) => (

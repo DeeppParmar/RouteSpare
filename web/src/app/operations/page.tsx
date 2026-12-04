@@ -124,20 +124,24 @@ export default function OperationsPage() {
           ? 'Monitor customer notifications, retry failed alerts, and manage who has each role'
           : 'Check customer delivery messages and retry any alerts that failed to send'
       }
-      guide={{
-        sectionKey: `operations_${user.role}`,
-        title: isAdmin ? 'How Alerts & Team works' : 'How Delivery Alerts works',
-        summary: isAdmin
-          ? 'Watch outgoing customer alerts, resend any messages that failed during an outage, and set each team member’s role.'
-          : 'Review messages sent to customers when orders are created, delayed, or delivered.',
-        steps: [
-          'Recent notifications shows every message sent to customers and whether it succeeded.',
-          'Under Background alert queue, click "Retry" to resend any failed notification once the service is healthy.',
-          isAdmin
-            ? 'Under Team roles, only Fleet Managers can change a person’s role—every change asks you to confirm first.'
-            : 'Use the left sidebar anytime to return to Overview or Route planner.',
-        ],
-      }}
+      guide={
+        user.role === 'fleet_admin' || user.role === 'dispatcher'
+          ? {
+              sectionKey: `operations_${user.role}`,
+              title: isAdmin ? 'How Alerts & Team works' : 'How Delivery Alerts works',
+              summary: isAdmin
+                ? 'Watch outgoing customer alerts, resend any messages that failed during an outage, and set each team member’s role.'
+                : 'Review messages sent to customers when orders are created, delayed, or delivered.',
+              steps: [
+                'Recent notifications shows every message sent to customers and whether it succeeded.',
+                'Under Background alert queue, click "Retry" to resend any failed notification once the service is healthy.',
+                isAdmin
+                  ? 'Under Team roles, only Fleet Managers can change a person’s role—every change asks you to confirm first.'
+                  : 'Use the left sidebar anytime to return to Overview or Route planner.',
+              ],
+            }
+          : undefined
+      }
     >
       <RoleGuard allowedRoles={['fleet_admin', 'dispatcher']}>
         <div className="space-y-6">

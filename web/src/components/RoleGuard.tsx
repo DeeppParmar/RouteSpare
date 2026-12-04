@@ -4,16 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { ROLE_LABELS, type UserRole } from '@/lib/format';
-import { PrimaryButton } from './UiPrimitives';
-
-const HOME_BY_ROLE: Record<UserRole, string> = {
-  dispatcher: '/dashboard',
-  driver: '/driver',
-  warehouse_operator: '/warehouse',
-  customer: '/track',
-  fleet_admin: '/fleet',
-};
+import { HOME_BY_ROLE, ROLE_LABELS, type UserRole } from '@/lib/format';
 
 export function RoleGuard({
   allowedRoles,
@@ -38,8 +29,11 @@ export function RoleGuard({
           You are signed in as <strong>{ROLE_LABELS[user.role]}</strong>. This screen is only open to: {allowedNames}.
         </p>
         <div className="mt-5 flex justify-center">
-          <Link href={HOME_BY_ROLE[user.role]}>
-            <PrimaryButton>Go to my home screen</PrimaryButton>
+          <Link
+            href={HOME_BY_ROLE[user.role]}
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-[8px] bg-accent px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-accent-hover"
+          >
+            Go to my home screen
           </Link>
         </div>
       </div>

@@ -1,9 +1,9 @@
 
 Running 4 tests using 1 worker
 
-  ok 1 tests\e2e.spec.ts:19:3 › RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & Accessibility › Public tracking page protects customer GPS privacy and shows timeline + POD (467ms)
-  ok 2 tests\e2e.spec.ts:30:3 › RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & Accessibility › Dispatcher flow: section guide popup, interactive map, route planner, and shipments inspector (1.8s)
-  ok 3 tests\e2e.spec.ts:83:3 › RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & Accessibility › Driver flow: stops, GPS update, and strict role guard blocks /fleet (732ms)
-  ok 4 tests\e2e.spec.ts:100:3 › RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & Accessibility › Warehouse confirmation modal, Fleet Manager, and Accessibility (axe-core) pass cleanly (2.3s)
+  ok 1 tests\e2e.spec.ts:19:3 › RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & Accessibility › Public tracking page protects customer GPS privacy and shows timeline + POD (446ms)
+  ok 2 tests\e2e.spec.ts:30:3 › RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & Accessibility › Dispatcher flow: section guide popup, interactive map, route planner, and shipments inspector (2.0s)
+  ok 3 tests\e2e.spec.ts:83:3 › RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & Accessibility › Driver flow: stops, GPS update, and strict role guard blocks /fleet (796ms)
+  ok 4 tests\e2e.spec.ts:100:3 › RouteSphere End-to-End UI, Guides, Confirmations, Role Guards & Accessibility › Warehouse confirmation modal, Fleet Manager, and Accessibility (axe-core) pass cleanly (2.4s)
 
-  4 passed (6.2s)
+  4 passed (6.4s)

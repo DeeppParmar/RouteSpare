@@ -6,14 +6,14 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, Eye, EyeOff, Route } from 'lucide-react';
 import { PrimaryButton } from '@/components/UiPrimitives';
 import { useAuth } from '@/lib/auth';
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_TIERS, type UserRole } from '@/lib/format';
+import { HOME_BY_ROLE, ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_TIERS, type UserRole } from '@/lib/format';
 
 const DEMO_ACCOUNTS: Array<{ email: string; name: string; role: UserRole; defaultRoute: string }> = [
-  { email: 'admin@routesphere.local', name: 'Alex Rivera', role: 'fleet_admin', defaultRoute: '/fleet' },
-  { email: 'dispatcher@routesphere.local', name: 'Maya Chen', role: 'dispatcher', defaultRoute: '/dashboard' },
-  { email: 'warehouse@routesphere.local', name: 'Devon Brooks', role: 'warehouse_operator', defaultRoute: '/warehouse' },
-  { email: 'driver@routesphere.local', name: 'Marcus Vance', role: 'driver', defaultRoute: '/driver' },
-  { email: 'customer@routesphere.local', name: 'Priya Nair', role: 'customer', defaultRoute: '/track' },
+  { email: 'admin@routesphere.local', name: 'Alex Rivera', role: 'fleet_admin', defaultRoute: HOME_BY_ROLE.fleet_admin },
+  { email: 'dispatcher@routesphere.local', name: 'Maya Chen', role: 'dispatcher', defaultRoute: HOME_BY_ROLE.dispatcher },
+  { email: 'warehouse@routesphere.local', name: 'Devon Brooks', role: 'warehouse_operator', defaultRoute: HOME_BY_ROLE.warehouse_operator },
+  { email: 'driver@routesphere.local', name: 'Marcus Vance', role: 'driver', defaultRoute: HOME_BY_ROLE.driver },
+  { email: 'customer@routesphere.local', name: 'Priya Nair', role: 'customer', defaultRoute: HOME_BY_ROLE.customer },
 ];
 
 export default function LoginPage() {
@@ -25,12 +25,12 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleLogin = async (targetEmail: string, targetPassword: string, nextRoute = '/dashboard') => {
+  const handleLogin = async (targetEmail: string, targetPassword: string, nextRoute?: string) => {
     setError(null);
     setSubmitting(true);
     try {
-      await login(targetEmail, targetPassword);
-      router.push(nextRoute);
+      const signedIn = await login(targetEmail, targetPassword);
+      router.push(nextRoute ?? HOME_BY_ROLE[signedIn.role]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in');
     } finally {
